@@ -1,0 +1,289 @@
+#!/usr/bin/env bash
+# rex-team: start a team of named Claude Code sessions in a Rex session, one per pane.
+#
+# Rex only builds the layout. The sessions find and message each other with Claude's
+# own SendMessage and ListAgents; each one's prompt names its teammates.
+#
+# Compatible with macOS's bash 3.2: no associative arrays, no mapfile.
+set -euo pipefail
+
+# Find the repo root, following symlinks so this can be linked into ~/bin.
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do
+  dir="$(cd -P "$(dirname "$src")" && pwd)"
+  src="$(readlink "$src")"
+  case "$src" in /*) ;; *) src="$dir/$src" ;; esac
+done
+ROOT="$(cd -P "$(dirname "$src")/.." && pwd)"
+
+# Generated per-role prompts live here while a team runs, so you can read exactly
+# what each session was told. On a remote host they live in ~/.local/state/rex-team-<name>.
+STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/rex-team"
+# The program each pane runs. Override to test a layout without starting Claude,
+# for example REX_TEAM_AGENT_CMD=echo.
+AGENT_CMD="${REX_TEAM_AGENT_CMD:-claude}"
+
+usage() {
+  cat <<'EOF'
+Usage:
+  rex-team up [-S host] <class> <repo-dir> [name]   start a team in a new Rex session
+  rex-team down [-S host] <name>                    kill the team's session
+
+<class> is a directory under teams/ (for example devteam). <name> defaults to
+<class>-<repo-dir basename>. It is the Rex session label and the prefix of each
+Claude session name: <name>-<role>.
+
+-S host runs the team on that Rex host (a label from `rex hosts`). <repo-dir> is then
+a path on the host, so give it in full: this machine's shell would expand a leading ~
+to this machine's home. The host needs claude on its PATH.
+EOF
+}
+
+die() { echo "rex-team: $*" >&2; exit 1; }
+usage_err() { usage >&2; exit 2; }
+
+# Letters, digits, dot, underscore and dash; no leading dot. Keeps names safe as
+# Rex labels, session names, file names and shell words.
+valid_name() {
+  case "$1" in
+    '' | .* | *[!A-Za-z0-9._-]*) return 1 ;;
+  esac
+}
+
+# Shell-quote one word, for building the command typed into a pane.
+q() { printf '%q' "$1"; }
+
+need() { command -v "$1" >/dev/null 2>&1 || die "'$1' is not on PATH"; }
+
+# The Rex host to drive, or empty for this machine. Set by -S.
+HOST=""
+rx() { if [ -n "$HOST" ]; then rex -S "$HOST" "$@"; else rex "$@"; fi; }
+
+# Consume a leading "-S host" from the arguments: sets HOST and SHIFT_BY.
+take_host() {
+  SHIFT_BY=0
+  if [ "${1:-}" = "-S" ]; then
+    [ $# -ge 2 ] || usage_err
+    case "$2" in '' | -*) die "bad host '$2'" ;; esac
+    HOST=$2
+    SHIFT_BY=2
+  fi
+}
+
+# The ID of the Rex session labelled $1, or nothing.
+session_id_for() {
+  rx ls --json | jq -r --arg n "$1" '[.sessions[] | select(.label == $n)][0].session_id // empty'
+}
+
+# Pane IDs by role, as "role=block-id" lines. Filled in by cmd_up.
+PANES=""
+pane_of() { printf '%s\n' "$PANES" | awk -F= -v r="$1" '$1 == r { print $2; exit }'; }
+
+# Delete team $2's prompt directory on the host, using a throwaway window in session $1.
+remote_rm_state() {
+  # shellcheck disable=SC2016  # $HOME and $1 are for the host's shell to expand
+  rx run -s "$1" --label cleanup --focus=false --wait --json -- \
+    sh -c 'rm -rf -- "$HOME/.local/state/rex-team-$1"' sh "$2" >/dev/null 2>&1 || true
+}
+
+# Confirm on the host that directory $2 and program $3 exist, using a throwaway window
+# in session $1. Exit codes 3 and 4 are this script's own: see the sh -c below.
+remote_check() {
+  local code=0
+  # shellcheck disable=SC2016  # $1 and $2 are for the host's shell to expand
+  rx run -s "$1" --label check --focus=false --wait --json -- sh -c '
+    [ -d "$1" ] || exit 3
+    command -v "$2" >/dev/null 2>&1 || exit 4
+  ' sh "$2" "$3" >/dev/null || code=$?
+  case "$code" in
+    0) ;;
+    3) die "no such directory on host '$HOST': $2" ;;
+    4) die "'$3' is not on PATH on host '$HOST'" ;;
+    *) die "could not check host '$HOST' (exit $code)" ;;
+  esac
+}
+
+# Used by the EXIT trap in cmd_up, so these are globals.
+UP_SESSION=""
+UP_STATE=""
+UP_REMOTE_STATE=""
+UP_DONE=0
+up_cleanup() {
+  if [ "$UP_DONE" != 1 ]; then
+    if [ -n "$UP_SESSION" ]; then
+      [ -z "$UP_REMOTE_STATE" ] || remote_rm_state "$UP_SESSION" "$UP_REMOTE_STATE"
+      rx kill "$UP_SESSION" >/dev/null 2>&1 || true
+    fi
+    [ -z "$UP_STATE" ] || rm -rf "$UP_STATE"
+    echo "rex-team: startup failed; removed the partly built team" >&2
+  fi
+}
+
+cmd_up() {
+  take_host "$@"
+  shift "$SHIFT_BY"
+  [ $# -ge 2 ] && [ $# -le 3 ] || usage_err
+  local class=$1 repo=$2 name=${3:-}
+
+  need rex
+  need jq
+
+  valid_name "$class" || die "bad team class '$class'"
+  local tdir="$ROOT/teams/$class"
+  [ -f "$tdir/team.sh" ] || die "no team class '$class' (expected $tdir/team.sh)"
+  if [ -z "$HOST" ]; then
+    need "${AGENT_CMD%% *}"
+    [ -d "$repo" ] || die "not a directory: $repo"
+    repo="$(cd "$repo" && pwd -P)"
+  else
+    case "$repo" in /*) ;; *) die "with -S, <repo-dir> must be an absolute path on the host: $repo" ;; esac
+  fi
+
+  if [ -z "$name" ]; then
+    name="$(printf '%s' "$class-$(basename "$repo")" | tr -c 'A-Za-z0-9._-' '-')"
+  fi
+  valid_name "$name" || die "bad team name '$name' (use letters, digits, . _ -)"
+
+  # shellcheck source=/dev/null
+  . "$tdir/team.sh"
+  local role r
+  [ "${#TEAM_ROLES[@]}" -ge 1 ] || die "$tdir/team.sh defines no TEAM_ROLES"
+  [ -f "$tdir/team-protocol.md" ] || die "missing $tdir/team-protocol.md"
+  for role in "${TEAM_ROLES[@]}"; do
+    valid_name "$role" || die "bad role name '$role' in $tdir/team.sh"
+    [ -f "$tdir/$role.md" ] || die "missing prompt $tdir/$role.md"
+  done
+
+  [ -z "$(session_id_for "$name")" ] ||
+    die "a Rex session named '$name' already exists; pick another name, or run: rex-team down ${HOST:+-S $HOST }$name"
+
+  # Prompts are written here. On a host this is only a staging directory: it is copied
+  # across and removed.
+  local state
+  if [ -n "$HOST" ]; then
+    state="$(mktemp -d)"
+  else
+    state="$STATE_ROOT/$name"
+    mkdir -p "$state"
+  fi
+  UP_STATE="$state"
+  trap up_cleanup EXIT
+
+  # Session and first pane.
+  local created session first
+  created="$(rx new "$name" -c "$repo" --window Team --json)"
+  session="$(jq -er '.session_id' <<<"$created")"
+  UP_SESSION="$session"
+  first="$(jq -er '.initial_windows[0].block_ids[0]' <<<"$created")"
+  # Rex ignores a -c directory that doesn't exist on a host, so check it ourselves.
+  [ -z "$HOST" ] || remote_check "$session" "$repo" "${AGENT_CMD%% *}"
+  # Block commands take -s as well as the block: a block ID alone doesn't say which
+  # session to look in.
+  rx block rename -s "$session" "$first" "${TEAM_ROLES[0]}" >/dev/null
+  PANES="${TEAM_ROLES[0]}=$first"
+
+  # The other panes, each split off one that already exists.
+  local line anchor dir ratio extra anchor_id out id
+  for line in "${TEAM_PLACE[@]}"; do
+    read -r role anchor dir ratio extra <<<"$line"
+    [ -n "$ratio" ] && [ -z "$extra" ] || die "team.sh: bad placement '$line' (want: role anchor direction ratio)"
+    anchor_id="$(pane_of "$anchor")"
+    [ -n "$anchor_id" ] || die "team.sh: '$role' is placed beside '$anchor', which isn't created before it"
+    out="$(rx split -s "$session" -b "$anchor_id" --split="$dir" --ratio "$ratio" -c "$repo" \
+      --label "$role" --focus=false --json)"
+    id="$(jq -er '.block_ids[0]' <<<"$out")"
+    PANES="$PANES"$'\n'"$role=$id"
+  done
+  for role in "${TEAM_ROLES[@]}"; do
+    [ -n "$(pane_of "$role")" ] || die "team.sh: role '$role' has no placement"
+  done
+
+  # Write each role's prompt.
+  local roster cmd
+  roster=""
+  for r in "${TEAM_ROLES[@]}"; do
+    roster="$roster- \`$name-$r\` ($r)"$'\n'
+  done
+  for role in "${TEAM_ROLES[@]}"; do
+    # shellcheck disable=SC2016  # the backticks are literal Markdown
+    {
+      printf '# Team context\n\n'
+      printf 'You are the **%s** on team `%s`. Your session name is `%s-%s`.\n' "$role" "$name" "$name" "$role"
+      printf 'The shared working directory is `%s`.\n\n' "$repo"
+      printf 'The team, by session name:\n\n%s\n' "$roster"
+      cat "$tdir/team-protocol.md"
+      printf '\n'
+      cat "$tdir/$role.md"
+    } >"$state/$role.md"
+  done
+
+  # On a host, put the prompts there before any session starts reading them.
+  if [ -n "$HOST" ]; then
+    UP_REMOTE_STATE="$name"
+    # A directory left by an earlier team of this name (killed without `rex-team down`)
+    # would make cp -r nest the new prompts inside it, and the sessions would read the
+    # stale ones. Clear it first.
+    remote_rm_state "$session" "$name"
+    rx cp -s "$session" -r "$state" ":.local/state/rex-team-$name"
+    rm -rf "$state"
+    UP_STATE=""
+  fi
+
+  # Start each session. The panes are plain shells, so a session that exits leaves a
+  # shell behind and can be started again.
+  local pfile
+  for role in "${TEAM_ROLES[@]}"; do
+    if [ -n "$HOST" ]; then
+      # name and role are valid_name-checked, so they are safe inside the double quotes.
+      # shellcheck disable=SC2016  # $HOME must stay literal: the host's shell expands it
+      pfile='"$HOME/.local/state/rex-team-'"$name/$role"'.md"'
+    else
+      pfile="$(q "$state/$role.md")"
+    fi
+    cmd="$AGENT_CMD -n $(q "$name-$role") --append-system-prompt-file $pfile"
+    id="$(pane_of "$role")"
+    rx send -s "$session" -b "$id" "$cmd"
+    rx send-key -s "$session" -b "$id" enter
+  done
+
+  UP_DONE=1
+  trap - EXIT
+  echo "Team '$name' is up in Rex session $session${HOST:+ on host $HOST}"
+  echo "  repo:      $repo"
+  echo "  sessions:  $(printf '%s ' "${TEAM_ROLES[@]/#/$name-}")"
+  echo "  talk to '$name-${TEAM_ROLES[0]}' (top-left pane); stop with: rex-team down ${HOST:+-S $HOST }$name"
+}
+
+cmd_down() {
+  take_host "$@"
+  shift "$SHIFT_BY"
+  [ $# -eq 1 ] || usage_err
+  local name=$1 id
+  need rex
+  need jq
+  valid_name "$name" || die "bad team name '$name'"
+  id="$(session_id_for "$name")"
+  if [ -n "$HOST" ]; then
+    # The prompts are on the host. Remove them while the session still exists to run in.
+    [ -z "$id" ] || remote_rm_state "$id" "$name"
+  else
+    rm -rf "${STATE_ROOT:?}/$name"
+    rmdir "$STATE_ROOT" 2>/dev/null || true
+  fi
+  if [ -n "$id" ]; then
+    rx kill "$id"
+    echo "Stopped team '$name' ($id)"
+  else
+    echo "No Rex session named '$name'${HOST:+ on host $HOST}; nothing to stop"
+  fi
+}
+
+cmd="${1:-}"
+[ $# -eq 0 ] || shift
+case "$cmd" in
+  up) cmd_up "$@" ;;
+  down) cmd_down "$@" ;;
+  -h | --help | help) usage ;;
+  '') usage_err ;;
+  *) die "unknown command '$cmd' (try: rex-team --help)" ;;
+esac
