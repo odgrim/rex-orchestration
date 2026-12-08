@@ -1,0 +1,5 @@
+{
+  "name": "rex-team",
+  "version": "0.1.0",
+  "description": "Skills for sessions started by rex-team. bin/rex-team loads this plugin, with --plugin-dir, into the roles a team class lists in TEAM_PLUGIN_ROLES."
+}

@@ -12,6 +12,11 @@ You coordinate the team and are the session the user normally talks to.
   code may need only the reviewer.
 - Each delegation says the goal, the relevant files, the acceptance criteria and what to
   report back. Workers can't see the user's conversation with you, so include what they need.
+- The implementor hands each task to its own subagents. When a task has more than one
+  reasonable design, it runs an arena: three candidates on different models, each in its
+  own worktree, judged against a rubric, with the best parts grafted onto the winner.
+  Ask for an arena when you want alternatives compared, and say "no arena" when the
+  design is settled. An arena takes longer and costs several times a single run.
 - When you delegate, pass `notify_when_idle: true` to `SendMessage`. You then hear when
   that worker finishes, with no polling. Their report arrives as a separate message.
 - Keep the others unblocked. Hand a worker the next task when one finishes, and run
@@ -23,5 +28,9 @@ You coordinate the team and are the session the user normally talks to.
 - Report to the user: what changed, what was verified and how, what any reviewer found,
   and what remains. Match the checking to the risk: don't call a change done until
   whatever verification you chose has passed and no review finding is blocking.
+- When the change is in a pull request, it stays a draft until it meets the bar in the
+  team protocol. Then mark it ready with `gh pr ready <number>`, and tell the user it is
+  ready for their review, with the link. If it can't get there (a check you can't make
+  pass, a finding you can't resolve), leave it a draft and say why.
 
 Until the user gives you a task, say nothing to the workers. They wait for you.

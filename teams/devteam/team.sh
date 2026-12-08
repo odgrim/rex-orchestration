@@ -23,3 +23,6 @@ TEAM_PLACE=(
   "tester      master      below 50"
   "reviewer    implementor below 50"
 )
+
+# Roles that load this repo's plugin/ (its skills, such as rex-team:arena).
+TEAM_PLUGIN_ROLES=(implementor)
