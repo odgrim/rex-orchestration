@@ -4,7 +4,7 @@
 # Sourced by bin/rex-team (bash 3.2 compatible: no associative arrays). Takes one or
 # more repos, and each one gets a debugger session working in it:
 #
-#   rex-team up -n debug-eks debug ~/src/terraform-aws-eks ~/src/kubergrunt
+#   rex-team up -n debug-login debug ~/dev/web ~/dev/api
 #
 #   +-----------------+-----------------+
 #   | master          | <repo 1>        |

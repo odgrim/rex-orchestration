@@ -11,7 +11,7 @@ teammates by name and explains how to use them.
 ```sh
 bin/rex-team up devteam ~/dev/some/repo          # session "devteam-repo"
 bin/rex-team up devteam ~/dev/some/repo my-name  # pick the name yourself
-bin/rex-team up -n debug-eks debug ~/src/terraform-aws-eks ~/src/kubergrunt  # one debugger per repo
+bin/rex-team up -n debug-login debug ~/dev/web ~/dev/api  # one debugger per repo
 bin/rex-team down devteam-repo                   # kill the Rex session
 ```
 
@@ -67,6 +67,36 @@ The whole team is read-only. Nobody edits, commits or switches branches, and nob
 runs anything that changes real infrastructure. Read-only calls against a real account
 or cluster wait for your go-ahead. master and the verifier start in the first repo and
 can read the others (`claude --add-dir`).
+
+## multidev
+
+```
++-----------------+-----------------+
+| master          | <repo 1>        |
++-----------------+-----------------+
+| tester          | <repo 2>        |
++-----------------+-----------------+
+| reviewer        | <repo 3>        |
++-----------------+-----------------+
+```
+
+devteam across several repos, for a change that spans them:
+
+```sh
+bin/rex-team up -n devteam-search multidev ~/dev/api ~/dev/web
+```
+
+| Role | Does |
+|---|---|
+| master | Plans the change repo by repo, settles the interface and the pinned ref between a producer and its consumers, delegates, reports to you. Doesn't edit files. |
+| one implementor per repo | Writes production code in its own repo only, through subagents, with the `rex-team:arena` skill. The role is named after the repo's directory. |
+| tester | Writes and runs tests in any repo, including each consumer against the producer's changed version. |
+| reviewer | Read-only review of every repo's diff and of the seams between repos. |
+
+master, tester and reviewer start in the first repo and can read the others. Nobody
+switches branches, stashes or discards work the team didn't make, nobody runs anything
+that changes real infrastructure, and read-only calls against a real account wait for
+your go-ahead. Pull requests open as drafts, as in devteam.
 
 ## Names
 
@@ -124,6 +154,9 @@ builds its roles from `REPOS` in a `team_layout` function. It can also define
 directory, prompt file and extra readable directories. See `teams/debug/team.sh`.
 
 To give roles the skills in `plugin/`, list them in `TEAM_PLUGIN_ROLES` in `team.sh`.
+
+A class written for one particular repo can stay on your machine: keep it under `teams/`
+and list its directory in `.git/info/exclude`, so git ignores it and `up` still finds it.
 
 ## Notes
 

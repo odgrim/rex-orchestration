@@ -1,0 +1,82 @@
+# shellcheck shell=bash disable=SC2034
+# multidev: a devteam across several repos. A master, tester and reviewer cover every
+# repo, and each repo gets its own implementor.
+#
+# Sourced by bin/rex-team (bash 3.2 compatible: no associative arrays). Takes one or
+# more repos:
+#
+#   rex-team up -n devteam-search multidev ~/dev/api ~/dev/web
+#
+#   +-----------------+-----------------+
+#   | master          | <repo 1>        |
+#   +-----------------+-----------------+
+#   | tester          | <repo 2>        |
+#   +-----------------+-----------------+
+#   | reviewer        | <repo 3>        |
+#   +-----------------+-----------------+
+#
+# An implementor's role name is its repo's directory name. Every implementor reads
+# implementor.md and loads this repo's plugin (the rex-team:arena skill).
+
+TEAM_REPOS=many
+
+# The role name for repo $1: its directory name, made safe for a session name.
+repo_role() { printf '%s' "${1##*/}" | tr -c 'A-Za-z0-9._-' '-'; }
+
+# Called by bin/rex-team once REPOS holds the repos' absolute paths.
+team_layout() {
+  local n=${#REPOS[@]} i left role prev=""
+  TEAM_ROLES=(master tester reviewer)
+  TEAM_PLACE=()
+  TEAM_PLUGIN_ROLES=()
+  for i in "${!REPOS[@]}"; do
+    role="$(repo_role "${REPOS[$i]}")"
+    TEAM_ROLES+=("$role")
+    TEAM_PLUGIN_ROLES+=("$role")
+    if [ "$i" -eq 0 ]; then
+      # The first repo takes the whole right column; then the left column splits in three.
+      TEAM_PLACE+=("$role master right 50")
+      TEAM_PLACE+=("tester master below 67")
+      TEAM_PLACE+=("reviewer tester below 50")
+    else
+      # Split the pane above so every repo pane ends up the same height: the new pane
+      # gets all but one share of the space that is left.
+      left=$((n - i + 1))
+      TEAM_PLACE+=("$role $prev below $(((100 * (left - 1) + left / 2) / left))")
+    fi
+    prev=$role
+  done
+}
+
+# master, tester and reviewer start in the first repo and can read the rest. Each
+# implementor works in its own repo.
+team_role_dir() {
+  local i
+  case "$1" in
+    master | tester | reviewer)
+      printf '%s\n' "${REPOS[0]}"
+      return 0
+      ;;
+  esac
+  for i in "${!REPOS[@]}"; do
+    if [ "$(repo_role "${REPOS[$i]}")" = "$1" ]; then
+      printf '%s\n' "${REPOS[$i]}"
+      return 0
+    fi
+  done
+}
+
+team_role_add_dirs() {
+  case "$1" in
+    master | tester | reviewer)
+      if [ "${#REPOS[@]}" -gt 1 ]; then printf '%s\n' "${REPOS[@]:1}"; fi
+      ;;
+  esac
+}
+
+team_role_prompt() {
+  case "$1" in
+    master | tester | reviewer) printf '%s.md\n' "$1" ;;
+    *) printf 'implementor.md\n' ;;
+  esac
+}
