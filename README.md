@@ -158,6 +158,18 @@ To give roles the skills in `plugin/`, list them in `TEAM_PLUGIN_ROLES` in `team
 A class written for one particular repo can stay on your machine: keep it under `teams/`
 and list its directory in `.git/info/exclude`, so git ignores it and `up` still finds it.
 
+## Rex config
+
+`config/rex/init.lua` is a Rex config: tmux-style keybindings on a `ctrl+a` prefix. Rex
+reads `~/.config/rex/init.lua`, so link that path to this file:
+
+```sh
+mkdir -p ~/.config/rex
+ln -sf "$PWD/config/rex/init.lua" ~/.config/rex/init.lua
+rex config check    # what Rex loaded
+rex config reload   # apply an edit to a running Rex
+```
+
 ## Notes
 
 - `REX_TEAM_AGENT_CMD=echo bin/rex-team up ...` builds the layout and prints each launch
