@@ -35,12 +35,36 @@ To run it from anywhere, link it onto your `PATH`: `ln -s "$PWD/bin/rex-team" ~/
 |---|---|
 | master | Plans, delegates, checks the tree, reports to you. Doesn't edit files. |
 | implementor | Writes production code, giving each task to a fresh subagent. When it judges a task has more than one reasonable design, it runs the `rex-team:arena` skill (see [Skills](#skills)). The only one that edits non-test source. |
-| tester | Writes and runs tests. Doesn't touch production code. |
-| reviewer | Read-only review of the diff. Reports blocking issues and nits. |
+| tester | Writes and runs tests through a fresh subagent per piece. Doesn't touch production code. |
+| reviewer | Read-only review of the diff through a fresh subagent per review, on Sonnet. Reports blocking issues and nits. Skips docs. |
 
 Workers report to master, not to each other, unless master says otherwise.
 All four share **one working tree**, so the role rules are what keep them from
 overwriting each other.
+
+**Scratchpad.** Plans, rules and acceptance criteria live in files, not in messages:
+`<repo>/.rex-team/<name>/` holds `rules.md` (your standing rules, in your words),
+`plan.md`, one `tasks/<id>.md` per piece with its acceptance criteria, each worker's
+`reports/`, and an append-only `log.md` with tokens per piece. Messages point to these
+files. `up` creates the directory and adds `.rex-team/` to the repo's
+`.git/info/exclude`, so it never lands in a commit. `down` leaves it in place, so a
+team you start again with the same name picks up where it stopped. Delete it yourself
+when the job is done.
+
+**Tiers.** master gives every piece a tier before it is built, and the tier decides who
+checks it:
+
+| Tier | Checks |
+|---|---|
+| `docs` | None. Prose-only changes never go to the tester or reviewer. |
+| `low` | The implementor runs the full test suite. |
+| `standard` | The tester checks it against its criteria. |
+| `high` | The tester, then the reviewer on that piece. |
+
+`low` and `standard` pieces are reviewed together at milestones master marks in the
+plan, and always before a pull request is marked ready. For a migration, the tester
+also tests old against new, checks ported tests for weakened assertions, and at each
+milestone has an independent subagent write behavior tests from the old system alone.
 
 ## debug
 
@@ -117,7 +141,7 @@ For `rex-team up devteam ~/dev/foo`:
 `up` writes one prompt per role to `${XDG_STATE_HOME:-~/.local/state}/rex-team/<name>/<role>.md`
 and starts Claude with `--append-system-prompt-file` pointing at it. A prompt has three parts:
 
-1. A header generated at launch: the session's own name, the repo, and every teammate's session name.
+1. A header generated at launch: the session's own name, the repo, the scratchpad if the class has one, and every teammate's session name.
 2. `teams/<class>/team-protocol.md`: how the team works and how to use `SendMessage` and `ListAgents`.
 3. `teams/<class>/<role>.md`: what this role does and doesn't do.
 
@@ -155,6 +179,12 @@ directory, prompt file and extra readable directories. See `teams/debug/team.sh`
 
 To give roles the skills in `plugin/`, list them in `TEAM_PLUGIN_ROLES` in `team.sh`.
 
+To start a role on a particular model, add a `"role model"` line to `TEAM_MODELS` in
+`team.sh` (passed as `claude --model`). Roles not listed use your default model.
+
+To give the team a shared scratchpad at `<first repo>/.rex-team/<name>/`, set
+`TEAM_SCRATCHPAD=yes` in `team.sh`. Its prompts then say what goes in it.
+
 A class written for one particular repo can stay on your machine: keep it under `teams/`
 and list its directory in `.git/info/exclude`, so git ignores it and `up` still finds it.
 
@@ -178,8 +208,9 @@ rex config reload   # apply an edit to a running Rex
   Up and Enter to start it again.
 - `down` kills every pane in the session, including any session mid-task.
 - Sessions don't commit or push unless told to. The prompts say so.
-- devteam opens pull requests as drafts. master marks one ready (`gh pr ready`) once the
-  tester's checks pass, the reviewer reports nothing blocking and CI is green, then tells
-  you it's ready for your review.
+- devteam opens pull requests as drafts. master marks one ready (`gh pr ready`) once every
+  piece passed the checks its tier calls for, the milestone review of its code reports
+  nothing blocking and CI is green, then tells you it's ready for your review. A
+  docs-only pull request needs only green CI.
 - Cross-session messages need the receiving session's permission mode to allow them. All
   four sessions start with your default mode, so they match each other.

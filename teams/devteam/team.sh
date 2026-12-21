@@ -26,3 +26,15 @@ TEAM_PLACE=(
 
 # Roles that load this repo's plugin/ (its skills, such as rex-team:arena).
 TEAM_PLUGIN_ROLES=(implementor)
+
+# A shared scratchpad for plans, rules, task files, reports and the progress log, at
+# <repo>/.rex-team/<team name>/ and ignored by git. See team-protocol.md.
+TEAM_SCRATCHPAD=yes
+
+# "role model" lines: the model a role's session starts on (claude --model). A role not
+# listed uses your default model. The reviewer checks diffs against written criteria,
+# which a cheaper model does well; master, the implementor and the tester (who writes
+# tests) stay on your default, which should be a strong model.
+TEAM_MODELS=(
+  "reviewer sonnet"
+)

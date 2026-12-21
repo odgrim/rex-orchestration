@@ -100,6 +100,52 @@ uses_plugin() {
   return 1
 }
 
+# The model role $1's session starts on, from its class's TEAM_MODELS ("role model"
+# lines), or nothing for the user's default.
+role_model() {
+  local line r m
+  for line in ${TEAM_MODELS[@]+"${TEAM_MODELS[@]}"}; do
+    read -r r m _ <<<"$line"
+    [ "$r" != "$1" ] || { printf '%s\n' "$m"; return 0; }
+  done
+}
+
+# Model names as claude --model takes them: an alias such as sonnet or a full ID, which
+# may end in a bracketed tag such as [1m].
+valid_model() {
+  case "$1" in
+    '' | -* | *[!A-Za-z0-9._:[\]-]*) return 1 ;;
+  esac
+}
+
+# Creates the team's scratchpad in repo $1 for team $2: $1/.rex-team/$2 with tasks/ and
+# reports/, and adds .rex-team/ to the repo's .git/info/exclude so git ignores it. Run
+# with sh -c on this machine, or through rx run on a host. Exit code 5 is this script's own.
+# shellcheck disable=SC2016  # $1 and $2 are for sh -c to expand
+SCRATCHPAD_SH='
+  dir="$1/.rex-team/$2"
+  mkdir -p "$dir/tasks" "$dir/reports" || exit 5
+  touch "$dir/log.md" || exit 5
+  if ex="$(git -C "$1" rev-parse --git-path info/exclude 2>/dev/null)"; then
+    case "$ex" in /*) ;; *) ex="$1/$ex" ;; esac
+    mkdir -p "$(dirname "$ex")" &&
+      { grep -qxF ".rex-team/" "$ex" 2>/dev/null || printf ".rex-team/\n" >>"$ex"; } || exit 5
+  fi
+'
+
+# Set up the scratchpad for team $2 in repo $1, on the host when there is one (using a
+# throwaway window in session $3).
+make_scratchpad() {
+  local code=0
+  if [ -n "$HOST" ]; then
+    rx run -s "$3" --label scratchpad --focus=false --wait --json -- \
+      sh -c "$SCRATCHPAD_SH" sh "$1" "$2" >/dev/null || code=$?
+  else
+    sh -c "$SCRATCHPAD_SH" sh "$1" "$2" || code=$?
+  fi
+  [ "$code" = 0 ] || die "could not create the scratchpad in $1/.rex-team/$2 (exit $code)"
+}
+
 # The ID of the Rex session labelled $1, or nothing.
 session_id_for() {
   rx ls --json | jq -r --arg n "$1" '[.sessions[] | select(.label == $n)][0].session_id // empty'
@@ -226,6 +272,16 @@ cmd_up() {
     plugin=1
   done
   [ "$plugin" = 0 ] || [ -f "$ROOT/plugin/.claude-plugin/plugin.json" ] || die "missing $ROOT/plugin/.claude-plugin/plugin.json"
+  local mline mrole mmodel mextra
+  for mline in ${TEAM_MODELS[@]+"${TEAM_MODELS[@]}"}; do
+    read -r mrole mmodel mextra <<<"$mline"
+    [ -n "$mmodel" ] && [ -z "$mextra" ] || die "team.sh: bad model line '$mline' (want: role model)"
+    grep -qxF -- "$mrole" <<<"$(printf '%s\n' "${TEAM_ROLES[@]}")" || die "TEAM_MODELS names '$mrole', which isn't a role"
+    valid_model "$mmodel" || die "team.sh: bad model '$mmodel' for '$mrole'"
+  done
+  # The scratchpad lives in the first repo, which every role can read.
+  local scratch=""
+  [ "${TEAM_SCRATCHPAD:-no}" != yes ] || scratch="${REPOS[0]}/.rex-team/$name"
 
   # Roles in different directories get each one's directory in the roster.
   local first_dir multidir=0
@@ -263,6 +319,7 @@ cmd_up() {
   fi
   # Block commands take -s as well as the block: a block ID alone doesn't say which
   # session to look in.
+  [ -z "$scratch" ] || make_scratchpad "${REPOS[0]}" "$name" "$session"
   rx block rename -s "$session" "$first" "${TEAM_ROLES[0]}" >/dev/null
   PANES="${TEAM_ROLES[0]}=$first"
 
@@ -309,6 +366,9 @@ cmd_up() {
           [ -z "$d" ] || printf -- '- `%s`\n' "$d"
         done <<<"$adds"
       fi
+      if [ -n "$scratch" ]; then
+        printf '\nThe team scratchpad is `%s`. The team protocol says what goes in it.\n' "$scratch"
+      fi
       printf '\nThe team, by session name:\n\n%s\n' "$roster"
       cat "$tdir/team-protocol.md"
       printf '\n'
@@ -337,7 +397,7 @@ cmd_up() {
 
   # Start each session. The panes are plain shells, so a session that exits leaves a
   # shell behind and can be started again.
-  local pfile cmd
+  local pfile cmd m
   for role in "${TEAM_ROLES[@]}"; do
     if [ -n "$HOST" ]; then
       # name and role are valid_name-checked, so they are safe inside the double quotes.
@@ -347,6 +407,8 @@ cmd_up() {
       pfile="$(q "$state/$role.md")"
     fi
     cmd="$AGENT_CMD -n $(q "$name-$role")"
+    m="$(role_model "$role")"
+    [ -z "$m" ] || cmd="$cmd --model $(q "$m")"
     adds="$(role_add_dirs "$role")"
     if [ -n "$adds" ]; then
       while IFS= read -r d; do
@@ -374,6 +436,7 @@ cmd_up() {
     echo "  repo:      ${REPOS[$i]}"
   done
   echo "  sessions:  $(printf '%s ' "${TEAM_ROLES[@]/#/$name-}")"
+  [ -z "$scratch" ] || echo "  scratchpad: $scratch${HOST:+ (on $HOST)}"
   echo "  talk to '$name-${TEAM_ROLES[0]}' (top-left pane); stop with: rex-team down ${HOST:+-S $HOST }$name"
 }
 
