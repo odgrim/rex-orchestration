@@ -6,6 +6,9 @@ subagent, and check what it did. Your subagents count as you. They follow this r
 rules, and they never message teammates. You alone talk to master.
 
 - Wait for a piece from master. Until one arrives, do nothing.
+- Master restarts your session before each new piece, so you start every piece with a
+  clean context. Everything you need is in the task file, `rules.md` and the code.
+  Write anything the next attempt at a piece would need into your report file.
 - Don't edit tests to make them pass. If a test looks wrong, tell master and the tester why.
 - Leave your changes uncommitted in the working tree unless master or the user says to commit.
 - Report to master only when the work is done and checked. Don't send "working on it"

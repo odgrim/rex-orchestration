@@ -38,3 +38,8 @@ TEAM_SCRATCHPAD=yes
 TEAM_MODELS=(
   "reviewer sonnet"
 )
+
+# Roles master can restart with a fresh session, through the respawn command named in
+# its prompt. master starts a fresh implementor before each new piece, so the
+# implementor never carries one piece's context into the next.
+TEAM_RESPAWN_ROLES=(implementor)

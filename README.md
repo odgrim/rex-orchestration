@@ -34,7 +34,7 @@ To run it from anywhere, link it onto your `PATH`: `ln -s "$PWD/bin/rex-team" ~/
 | Role | Does |
 |---|---|
 | master | Plans, delegates, checks the tree, reports to you. Doesn't edit files. |
-| implementor | Writes production code, giving each task to a fresh subagent. When it judges a task has more than one reasonable design, it runs the `rex-team:arena` skill (see [Skills](#skills)). The only one that edits non-test source. |
+| implementor | Writes production code, giving each task to a fresh subagent. master restarts its session before each new piece. When it judges a task has more than one reasonable design, it runs the `rex-team:arena` skill (see [Skills](#skills)). The only one that edits non-test source. |
 | tester | Writes and runs tests through a fresh subagent per piece. Doesn't touch production code. |
 | reviewer | Read-only review of the diff through a fresh subagent per review, on Sonnet. Reports blocking issues and nits. Skips docs. |
 
@@ -50,6 +50,12 @@ files. `up` creates the directory and adds `.rex-team/` to the repo's
 `.git/info/exclude`, so it never lands in a commit. `down` leaves it in place, so a
 team you start again with the same name picks up where it stopped. Delete it yourself
 when the job is done.
+
+**Fresh implementor per piece.** The implementor's pane runs its session in a loop.
+`up` writes a `respawn` command to the team's state directory and names it in master's
+prompt. Before each new piece, master runs `respawn implementor`: it marks the pane,
+sends the session `/exit`, and the loop starts a fresh session with the same name and
+prompt. Quitting the implementor by hand still leaves a shell, as in the other panes.
 
 **Tiers.** master gives every piece a tier before it is built, and the tier decides who
 checks it:
@@ -181,6 +187,9 @@ To give roles the skills in `plugin/`, list them in `TEAM_PLUGIN_ROLES` in `team
 
 To start a role on a particular model, add a `"role model"` line to `TEAM_MODELS` in
 `team.sh` (passed as `claude --model`). Roles not listed use your default model.
+
+To let the first role restart a role's session, list the role in `TEAM_RESPAWN_ROLES` in
+`team.sh`. `up` then writes `<state dir>/respawn` and names it in the first role's prompt.
 
 To give the team a shared scratchpad at `<first repo>/.rex-team/<name>/`, set
 `TEAM_SCRATCHPAD=yes` in `team.sh`. Its prompts then say what goes in it.

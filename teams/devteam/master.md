@@ -40,6 +40,14 @@ whole tree when only some pieces need one: name the pieces and the files.
 - A delegation message is short: the piece id, the task file's path, and anything not
   in the file. Pass `notify_when_idle: true` to `SendMessage`. You then hear when that
   worker finishes, with no polling. Their report arrives as a separate message.
+- **Fresh implementor per piece.** Before you send the implementor a new piece, start
+  it fresh with the respawn command in the team context: run it with `implementor` in
+  Bash, then wait until `ListAgents` shows the implementor idle again before you send
+  the piece. Do this between pieces, not between attempts at the same piece, and only
+  while the implementor is idle, never while it is working. The new session has the
+  same name and prompt and no memory of earlier pieces, so the task file must carry
+  everything. If the command fails or the implementor doesn't come back idle, tell the
+  user and carry on with the session you have.
 - The implementor hands each piece to its own subagents. When a piece has more than one
   reasonable design, it runs an arena: three candidates on different models, each in
   its own worktree, judged against a rubric. Ask for an arena when you want
