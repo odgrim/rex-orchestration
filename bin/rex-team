@@ -39,6 +39,7 @@ Usage:
   rex-team up [-S host] [-n name] <class> <repo-dir> [name]  start a team in a new Rex session
   rex-team up [-S host] [-n name] <class> <repo-dir>...      the same, for a class that takes many repos
   rex-team down [-S host] <name>                             kill the team's session
+  rex-team tokens [name] [options]                           show what a team's sessions used
 
 <class> is a directory under teams/ (for example devteam or debug). Most classes work in
 one repo. A class whose team.sh sets TEAM_REPOS=many (such as debug) takes one or more
@@ -50,6 +51,9 @@ and the prefix of each Claude session name: <name>-<role>.
 -S host runs the team on that Rex host (a label from `rex hosts`). Each <repo-dir> is then
 a path on the host, so give it in full: this machine's shell would expand a leading ~
 to this machine's home. The host needs claude on its PATH.
+
+tokens reads Claude Code's transcripts on this machine, so it works while a team runs and
+after down. Without a name it lists the teams. See rex-team tokens --help.
 
 A class with a workspace (such as uxteam) keeps it after down, at
 ~/.local/share/rex-team/<name>, or ~/.local/share/rex-team-<name> on a host.
@@ -660,6 +664,7 @@ cmd="${1:-}"
 case "$cmd" in
   up) cmd_up "$@" ;;
   down) cmd_down "$@" ;;
+  tokens) need python3; exec python3 "$ROOT/bin/rex-team-tokens" "$@" ;;
   -h | --help | help) usage ;;
   '') usage_err ;;
   *) die "unknown command '$cmd' (try: rex-team --help)" ;;

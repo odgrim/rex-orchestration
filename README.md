@@ -203,6 +203,27 @@ For `rex-team up devteam ~/dev/foo`:
 `ListAgents` in any Claude session on the machine shows these names, and
 `SendMessage` addresses them.
 
+## What a team cost
+
+```sh
+bin/rex-team tokens                        # list the teams with transcripts on this machine
+bin/rex-team tokens devteam-foo            # tokens and cost by role, piece and model
+bin/rex-team tokens devteam-foo --since 2026-12-21 --json
+```
+
+It reads Claude Code's own transcripts, so it works while a team runs and after `down`, and
+counts everything: each session, its subagents and its compactions. It needs `python3`.
+
+- **Cost** is the list API price of the tokens, not what a subscription is charged. Prices
+  are in a table at the top of `bin/rex-team-tokens`; a model that isn't in it shows `?`.
+- **By piece:** a worker's use counts toward the last piece master messaged it about, which
+  the script finds from ids such as `T01`. This is an estimate. master's own use is listed as
+  coordination. For a team with other ids, pass `--ids`, such as `--ids 'U[0-9]+'`.
+- **Compactions and peak context** show which sessions fill up.
+- Teams started again with the same name are added together. Use `--since` and `--until` to
+  separate them.
+- For a team on a host, run it on that host.
+
 ## What each session is told
 
 `up` writes one prompt per role to `${XDG_STATE_HOME:-~/.local/state}/rex-team/<name>/<role>.md`

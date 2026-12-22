@@ -1,0 +1,425 @@
+#!/usr/bin/env python3
+"""rex-team tokens: what a team's Claude sessions used, by role and by piece of work.
+
+Reads the transcripts Claude Code keeps on this machine and changes nothing. Run it as
+`rex-team tokens`. Needs only Python 3.9's standard library.
+"""
+import argparse
+import bisect
+import json
+import os
+import re
+import sys
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+# List prices in USD per million tokens: input, 5-minute cache write, 1-hour cache write,
+# cache read, output. From https://platform.claude.com/docs/en/about-claude/pricing
+PRICES_AS_OF = "2026-12-21"
+PRICES = {
+    "claude-fable-5-2": (8, 10, 16, 0.20, 40),
+    "claude-fable-5-1": (10, 12.50, 20, 0.25, 50),
+    "claude-fable-5": (10, 12.50, 20, 1, 50),
+    "claude-opus-5-6": (4, 5, 8, 0.20, 20),
+    "claude-opus-5-5": (4, 5, 8, 0.20, 20),
+    "claude-opus-5": (5, 6.25, 10, 0.50, 25),
+    "claude-opus-4-8": (5, 6.25, 10, 0.50, 25),
+    "claude-opus-4-7": (5, 6.25, 10, 0.50, 25),
+    "claude-opus-4-6": (5, 6.25, 10, 0.50, 25),
+    "claude-sonnet-5-6": (2, 2.50, 4, 0.10, 10),
+    "claude-sonnet-5-5": (2, 2.50, 4, 0.10, 10),
+    "claude-sonnet-5": (2, 2.50, 4, 0.20, 10),
+    "claude-sonnet-4-6": (3, 3.75, 6, 0.30, 15),
+    "claude-haiku-5-5": (0.10, 0.125, 0.20, 0.01, 0.50),
+    "claude-haiku-4-5": (1, 1.25, 2, 0.10, 5),
+}
+# Haiku 5.5 costs more for a request whose whole prompt is over 100,000 tokens.
+HAIKU_LONG = (0.50, 0.625, 1, 0.05, 2.50)
+WEB_SEARCH = 0.01  # USD per search
+
+COORDINATION = "(coordination)"
+SEVERAL = "(several pieces)"
+NO_PIECE = "(no piece named)"
+
+
+def price_of(model):
+    """The price row for a model ID, which may end in a date or a [1m] tag."""
+    base = re.sub(r"\[.*\]$", "", model)
+    return PRICES.get(base) or PRICES.get(re.sub(r"-\d{8}$", "", base))
+
+
+class Tally:
+    """Usage added up over model calls."""
+
+    def __init__(self):
+        self.calls = self.input = self.write = self.read = self.output = 0
+        self.cost = 0.0
+        self.unpriced = 0
+
+    def add(self, call):
+        self.calls += 1
+        self.input += call["input"]
+        self.write += call["write_5m"] + call["write_1h"]
+        self.read += call["read"]
+        self.output += call["output"]
+        if call["cost"] is None:
+            self.unpriced += 1
+        else:
+            self.cost += call["cost"]
+
+    def as_dict(self):
+        return {
+            "calls": self.calls,
+            "input_tokens": self.input,
+            "cache_write_tokens": self.write,
+            "cache_read_tokens": self.read,
+            "output_tokens": self.output,
+            "cost_usd": round(self.cost, 4),
+            "unpriced_calls": self.unpriced,
+        }
+
+
+def records(path, *needles):
+    """The JSON records of a transcript whose line holds one of the needles."""
+    needles = [n.encode() for n in needles]
+    try:
+        with open(path, "rb") as f:
+            for line in f:
+                if any(n in line for n in needles):
+                    try:
+                        rec = json.loads(line)
+                    except ValueError:
+                        continue  # a line still being written
+                    if isinstance(rec, dict):
+                        yield rec
+    except OSError as e:
+        print(f"rex-team tokens: skipped {path}: {e}", file=sys.stderr)
+
+
+def call_of(rec):
+    """One model call's usage from a transcript record, or None."""
+    msg = rec.get("message")
+    if rec.get("type") != "assistant" or not isinstance(msg, dict):
+        return None
+    return priced(msg.get("usage"), msg.get("model") or "?", msg.get("id") or rec.get("uuid"), rec.get("timestamp"))
+
+
+def compaction_calls(path):
+    """The calls that wrote a session's compaction summaries. Claude Code records each as a
+    pair: what was sent, which names the model, then what came back, with the usage."""
+    model = "?"
+    for rec in records(path, '"model_call"'):
+        att = rec.get("attachment") or {}
+        if att.get("sent"):
+            model = att["sent"].get("model") or "?"
+        came = att.get("came") or {}
+        call = priced(came.get("usage"), model, came.get("requestId") or rec.get("uuid"), rec.get("timestamp"))
+        if call:
+            yield call
+
+
+def priced(usage, model, call_id, ts):
+    """A call's token counts and cost, or None if it has no usage."""
+    if not isinstance(usage, dict) or model == "<synthetic>":
+        return None
+    write = usage.get("cache_creation_input_tokens") or 0
+    split = usage.get("cache_creation") or {}
+    write_1h = min(split.get("ephemeral_1h_input_tokens") or 0, write)
+    call = {
+        "id": call_id,
+        "ts": ts or "",
+        "model": model,
+        "input": usage.get("input_tokens") or 0,
+        "write_5m": write - write_1h,
+        "write_1h": write_1h,
+        "read": usage.get("cache_read_input_tokens") or 0,
+        "output": usage.get("output_tokens") or 0,
+    }
+    call["context"] = call["input"] + write + call["read"]
+    price = price_of(model)
+    if price is None:
+        call["cost"] = None
+        return call
+    if price is PRICES["claude-haiku-5-5"] and call["context"] > 100_000:
+        price = HAIKU_LONG
+    parts = ("input", "write_5m", "write_1h", "read", "output")
+    cost = sum(call[k] * p for k, p in zip(parts, price)) / 1e6
+    if usage.get("speed") == "fast":
+        cost *= 2
+    if usage.get("inference_geo") == "us":
+        cost *= 1.1
+    searches = (usage.get("server_tool_use") or {}).get("web_search_requests") or 0
+    call["cost"] = cost + searches * WEB_SEARCH
+    return call
+
+
+def text_of(rec):
+    """The text a user record brought in, tool results left out."""
+    content = (rec.get("message") or {}).get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(b.get("text") or "" for b in content if isinstance(b, dict) and b.get("type") == "text")
+    return ""
+
+
+def piece_in(text, pattern):
+    """The piece a message from master is about: the task or report file it points to, or
+    else the only id it names. None if it names none."""
+    ids = set(re.findall(rf"(?:tasks|reports)/({pattern})(?![A-Za-z0-9])", text))
+    if len(ids) != 1:
+        ids = ids or set(re.findall(rf"(?<![A-Za-z0-9])({pattern})(?![A-Za-z0-9])", text))
+    if not ids:
+        return None
+    return ids.pop() if len(ids) == 1 else SEVERAL
+
+
+def title_of(path):
+    """The name a session was started with (claude -n), or None. It is near the top."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(65536)
+    except OSError:
+        return None
+    m = re.search(rb'"customTitle"\s*:\s*"((?:[^"\\]|\\.)*)"', head)
+    return m.group(1).decode("utf-8", "replace") if m else None
+
+
+def find_teams(projects):
+    """{team: [(role, transcript path)]}. A team is any name with a <name>-master session.
+    Where one team's name starts another's, a session belongs to the longer one."""
+    titled = [(t, p) for p in projects.glob("*/*.jsonl") for t in [title_of(p)] if t]
+    names = sorted({t[: -len("-master")] for t, _ in titled if t.endswith("-master")}, key=len, reverse=True)
+    teams = defaultdict(list)
+    for title, path in titled:
+        for name in names:
+            if title.startswith(name + "-"):
+                teams[name].append((title[len(name) + 1 :], path))
+                break
+    return teams
+
+
+def read_session(path, role, team, pattern):
+    """Every model call of one session, its subagents and its compactions included, and the
+    {id: time} of each compaction. Each call is tagged with its source and with the piece
+    the session was on at the time."""
+    calls, switches, compacted = [], [], {}
+    current = COORDINATION if role == "master" else NO_PIECE
+    for rec in records(path, '"usage"', "<cross-session-message", '"compact_boundary"'):
+        if rec.get("subtype") == "compact_boundary":
+            compacted[rec.get("uuid")] = rec.get("timestamp") or ""
+        if rec.get("type") == "user" and role != "master":
+            text = text_of(rec)
+            if f'from-name="{team}-master"' in text:
+                piece = piece_in(text, pattern)
+                if piece and piece != current:
+                    current = piece
+                    switches.append((rec.get("timestamp") or "", piece))
+        call = call_of(rec)
+        if call:
+            calls.append(dict(call, source="session", piece=current))
+
+    times = [t for t, _ in switches]
+    first = COORDINATION if role == "master" else NO_PIECE
+
+    def piece_at(ts):
+        i = bisect.bisect_right(times, ts)
+        return switches[i - 1][1] if i else first
+
+    sub = path.with_suffix("") / "subagents"
+    for f in sorted(sub.rglob("*.jsonl")) if sub.is_dir() else []:
+        found = [c for c in map(call_of, records(f, '"usage"')) if c]
+        if found:
+            # A subagent works on the piece its session was on when it started.
+            piece = piece_at(found[0]["ts"])
+            calls += [dict(c, source="subagent", piece=piece) for c in found]
+    for f in sorted(sub.rglob("calls.jsonl.record")) if sub.is_dir() else []:
+        calls += [dict(c, source="compaction", piece=piece_at(c["ts"])) for c in compaction_calls(f)]
+    return calls, compacted
+
+
+def human(n):
+    for size, unit in ((1e9, "B"), (1e6, "M"), (1e3, "k")):
+        if n >= size:
+            return f"{n / size:.1f}{unit}"
+    return str(n)
+
+
+def money(tally):
+    if tally.unpriced == tally.calls and tally.calls:
+        return "?"
+    return f"${tally.cost:,.2f}" + ("+?" if tally.unpriced else "")
+
+
+def table(headers, rows):
+    """Columns lined up, the first to the left and the rest to the right."""
+    widths = [max(len(str(r[i])) for r in [headers] + rows) for i in range(len(headers))]
+    for row in [headers, ["-" * w for w in widths]] + rows:
+        cells = [str(c).ljust(w) if i == 0 else str(c).rjust(w) for i, (c, w) in enumerate(zip(row, widths))]
+        print("  ".join(cells).rstrip())
+    print()
+
+
+def usage_cells(t):
+    return [t.calls, human(t.input), human(t.write), human(t.read), human(t.output), money(t)]
+
+
+def when(text):
+    """A --since or --until value as the UTC timestamp transcripts use."""
+    try:
+        d = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a date or time: {text!r} (try 2026-12-21 or 2026-12-21T09:30)")
+    return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def piece_order(name):
+    return (name.startswith("("), [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", name)])
+
+
+def main():
+    ap = argparse.ArgumentParser(
+        prog="rex-team tokens",
+        description="Show what a team's sessions used, by role, piece and model. Without a name, list the teams.",
+        epilog="Costs are list API prices, not what a subscription is charged. Only transcripts on this machine "
+        "are read: for a team on a host, run this there.",
+    )
+    ap.add_argument("name", nargs="?", help="the team's name, as given to rex-team up")
+    ap.add_argument("--since", type=when, metavar="TIME", help="only calls from this local date or time on")
+    ap.add_argument("--until", type=when, metavar="TIME", help="only calls before this local date or time")
+    ap.add_argument("--ids", default=r"T\d{2,}", metavar="REGEX", help=r"what a piece id looks like (default: T\d{2,})")
+    ap.add_argument("--json", action="store_true", help="print JSON instead of tables")
+    args = ap.parse_args()
+    try:
+        if re.compile(args.ids).groups:
+            ap.error("--ids can't contain a capturing group; use (?:...)")
+    except re.error as e:
+        ap.error(f"--ids isn't a valid regex: {e}")
+
+    projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+    if not projects.is_dir():
+        sys.exit(f"rex-team tokens: no transcripts at {projects}")
+    teams = find_teams(projects)
+
+    if not teams:
+        sys.exit(f"rex-team tokens: no team transcripts in {projects}")
+    if not args.name:
+        def last_used(name):
+            return max(p.stat().st_mtime for _, p in teams[name])
+
+        listing = sorted(teams, key=last_used, reverse=True)
+        if args.json:
+            print(json.dumps([{"team": n, "sessions": len(teams[n]), "last_used": last_used(n)} for n in listing], indent=2))
+        else:
+            table(
+                ["team", "sessions", "last used"],
+                [[n, len(teams[n]), datetime.fromtimestamp(last_used(n)).strftime("%Y-%m-%d %H:%M")] for n in listing],
+            )
+        return
+    if args.name not in teams:
+        sys.exit(f"rex-team tokens: no transcripts of a team named '{args.name}'; run rex-team tokens to list them")
+
+    def in_range(ts):
+        return (not args.since or ts >= args.since) and (not args.until or ts < args.until)
+
+    seen, calls, sessions, compactions = set(), [], defaultdict(set), defaultdict(int)
+    for role, path in sorted(teams[args.name], key=lambda rp: rp[1].stat().st_mtime):
+        found, compacted = read_session(path, role, args.name, args.ids)
+        for uid, ts in compacted.items():
+            if uid not in seen:
+                seen.add(uid)
+                compactions[role] += in_range(ts)
+        for c in found:
+            # Each content block of a reply is a record of its own with the same usage, and
+            # a resumed or forked session repeats earlier records. Count each reply once.
+            if c["id"] in seen:
+                continue
+            seen.add(c["id"])
+            if not in_range(c["ts"]):
+                continue
+            calls.append(dict(c, role=role))
+            sessions[role].add(path)
+    if not calls:
+        sys.exit(f"rex-team tokens: team '{args.name}' made no model calls in that time")
+
+    total = Tally()
+    by = {k: defaultdict(Tally) for k in ("role", "source", "piece", "piece_role", "model")}
+    peak = defaultdict(int)
+    for c in calls:
+        total.add(c)
+        by["role"][c["role"]].add(c)
+        by["source"][c["role"], c["source"]].add(c)
+        by["piece"][c["piece"]].add(c)
+        by["piece_role"][c["piece"], c["role"]].add(c)
+        by["model"][c["model"]].add(c)
+        if c["source"] == "session":
+            peak[c["role"]] = max(peak[c["role"]], c["context"])
+    roles = sorted(by["role"], key=lambda r: (r != "master", -by["role"][r].cost))
+    pieces = sorted(by["piece"], key=piece_order)
+    first, last = min(c["ts"] for c in calls), max(c["ts"] for c in calls)
+
+    if args.json:
+        json.dump(
+            {
+                "team": args.name,
+                "first_call": first,
+                "last_call": last,
+                "prices_as_of": PRICES_AS_OF,
+                "total": total.as_dict(),
+                "roles": {
+                    r: dict(
+                        by["role"][r].as_dict(),
+                        sessions=len(sessions[r]),
+                        compactions=compactions[r],
+                        peak_context_tokens=peak[r],
+                        by_source={s: t.as_dict() for (role, s), t in by["source"].items() if role == r},
+                    )
+                    for r in roles
+                },
+                "pieces": {
+                    p: dict(
+                        by["piece"][p].as_dict(),
+                        by_role={r: t.as_dict() for (piece, r), t in by["piece_role"].items() if piece == p},
+                    )
+                    for p in pieces
+                },
+                "models": {m: t.as_dict() for m, t in by["model"].items()},
+            },
+            sys.stdout,
+            indent=2,
+        )
+        print()
+        return
+
+    def local(ts):
+        return datetime.fromisoformat(ts[:19] + "+00:00").astimezone().strftime("%Y-%m-%d %H:%M")
+
+    print(f"Team {args.name}, {local(first)} to {local(last)}\n")
+    cols = ["calls", "input", "cache write", "cache read", "output", "cost"]
+    rows = []
+    for r in roles:
+        subs, comp = by["source"][r, "subagent"], by["source"][r, "compaction"]
+        rows.append([r, *usage_cells(by["role"][r]), money(subs) if subs.calls else "-",
+                     money(comp) if comp.calls else "-",
+                     compactions[r], len(sessions[r]), human(peak[r])])
+    rows.append(["total", *usage_cells(total), "", "", "", "", ""])
+    table(["role", *cols, "in subagents", "in compaction", "compactions", "sessions", "peak context"], rows)
+
+    rows = []
+    for p in pieces:
+        split = sorted(((t.cost, r) for (piece, r), t in by["piece_role"].items() if piece == p), reverse=True)
+        rows.append([p, *usage_cells(by["piece"][p]), ", ".join(f"{r} ${c:,.2f}" for c, r in split)])
+    table(["piece", *cols, "by role"], rows)
+    table(["model", *cols], [[m, *usage_cells(t)] for m, t in sorted(by["model"].items(), key=lambda mt: -mt[1].cost)])
+
+    print(f"Costs are list API prices as of {PRICES_AS_OF}, not what a subscription is charged.")
+    if total.unpriced:
+        print("A ? marks calls to a model with no price in rex-team-tokens; they add nothing to the cost.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except BrokenPipeError:
+        sys.stderr.close()
