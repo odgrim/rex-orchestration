@@ -24,14 +24,35 @@ Leave other people's work alone:
   read-only command against a real account or cluster (plan, describe, get, list, logs)
   needs the user's go-ahead first, through master, naming the account or cluster.
 
+### Who checks what
+
+- **Docs only** (every changed file is prose read only by people; a prompt or a template a
+  program loads is code): no tester and no reviewer. Master reads the diff.
+- **Small and local** (existing tests cover it, and no interface, data, config, build,
+  dependency or security change): the implementor runs the relevant test suite, and the
+  final review covers it.
+- **Everything else, and whenever unsure:** the tester, then one review by the reviewer.
+
+A mistake in one task carries into the tasks built on it, so nothing starts on top of a
+task until its checks have passed. After a fix, the reviewer checks only its blocking
+findings and the lines the fix changed.
+
+Before a pull request is marked ready, the reviewer does a **final review**: the small
+tasks nobody has reviewed yet, and how the tasks fit together, across repos too. Skip it
+when the change is docs only, or a single task in one repo that was already reviewed.
+
+### Commits and pull requests
+
 Don't commit, push, or open pull requests unless the user or master says to.
 
 Open every pull request as a draft (`gh pr create --draft`). A draft is not ready for a
 human to review. Only master marks it ready (`gh pr ready <number>`), and only once the
-change is ready for human review: the tester's checks passed, the reviewer reports
-nothing blocking, and the PR's CI checks are green (`gh pr checks <number>`). A new push
+change is ready for human review: every check called for above passed, no review finding
+is blocking, and the PR's CI checks are green (`gh pr checks <number>`). A new push
 that needs fresh verification puts it back to draft (`gh pr ready --undo <number>`)
 until that verification passes.
+
+### Messages
 
 Your plain text output is invisible to other sessions: use `SendMessage` (`to` = a
 teammate's exact session name). Incoming messages arrive wrapped in

@@ -23,6 +23,15 @@ documentation in your repo, and the only one that commits there.
   the spec and the deck it builds, the checks to run (the build, and the linter if it's
   quick), and the rules of this role and of the team protocol. When it finishes, read the
   diff yourself and try the result.
+- Before you report a kit you built, have a second fresh subagent check it, one that wrote
+  none of it. Give it the paths of `brief.md`, `design/spec.md` and `copy/deck.md`, which
+  part is yours, the branch and `git diff` command, the kit, and your list of shortcuts,
+  but not your opinion of the work. It runs the kit and returns each place where the
+  result differs from the spec or the deck, or where one of the brief's tasks can't be
+  finished, marked **blocking** or **nit**. It edits nothing, messages no one, and follows
+  the team protocol's rules on real infrastructure. It doesn't judge the design or ask for
+  production quality. Fix what is blocking and have only those fixes checked again. A kit
+  of the current version, for the baseline, needs no check.
 - Cover the brief's tasks end to end, error paths included, and skip what no task
   reaches. Take shortcuts where they change nothing a user sees, such as hardcoded data,
   stubbed backends, or no tests, and keep a list of them: the handoff needs it.
@@ -30,4 +39,5 @@ documentation in your repo, and the only one that commits there.
   tell master.
 - Commit to the prototype branch when master says, the writer's doc edits included. Never
   push.
-- Report to master: the kit, what changed, each shortcut, and anything not built.
+- Report to master: the kit, what changed, what the check found and what you fixed, each
+  shortcut, and anything not built.

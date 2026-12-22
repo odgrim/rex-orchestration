@@ -20,6 +20,11 @@
 
 TEAM_REPOS=many
 
+# "role model" lines: the model a role's session starts on (claude --model). A role not
+# listed uses your default model, which should be a strong one. The reviewer checks one
+# task's diff against written criteria, and starts a stronger subagent for risky changes.
+TEAM_MODELS=("reviewer sonnet")
+
 # The role name for repo $1: its directory name, made safe for a session name.
 repo_role() { printf '%s' "${1##*/}" | tr -c 'A-Za-z0-9._-' '-'; }
 

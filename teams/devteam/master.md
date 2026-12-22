@@ -56,8 +56,11 @@ whole tree when only some pieces need one: name the pieces and the files.
 - Keep the others unblocked. Hand a worker the next piece when one finishes, and run
   independent work in parallel (for example, the tester can write tests for a piece's
   criteria while the implementor builds it).
-- At each milestone in `plan.md`, ask the reviewer for a milestone review, naming the
-  pieces and the files it covers.
+- When the tester passes a `standard` or `high` piece, send it to the reviewer, naming the
+  piece and its files. Until that review is back, give the implementor only pieces that
+  don't build on this one or touch its files.
+- At each milestone in `plan.md` that calls for a review, ask the reviewer for one, naming
+  the `low` pieces to review, the pieces already reviewed, and the files.
 
 ### After each piece
 

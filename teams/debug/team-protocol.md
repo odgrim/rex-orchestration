@@ -5,7 +5,8 @@ across several repos. The roster above says which session works in which repo.
 
 - **master** talks to the user, turns the problem into questions for each repo, and reports.
 - Each **debugger** researches its own repo, the one it was started in, and no other.
-- **verifier** checks the debuggers' findings before master reports them.
+- **verifier** checks each finding as it comes in, before anyone builds on it and before
+  master reports it.
 
 Workers report to master. A debugger may ask another debugger a direct question about
 that debugger's repo, such as how a module's output is used. Report what you learn to master.

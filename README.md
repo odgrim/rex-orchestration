@@ -65,12 +65,13 @@ checks it:
 |---|---|
 | `docs` | None. Prose-only changes never go to the tester or reviewer. |
 | `low` | The implementor runs the full test suite. |
-| `standard` | The tester checks it against its criteria. |
-| `high` | The tester, then the reviewer on that piece. |
+| `standard` | The tester checks it against its criteria, then the reviewer reviews that piece once. |
+| `high` | The same, with the review on Opus where it touches security, auth, data loss or concurrency. |
 
-`low` and `standard` pieces are reviewed together at milestones master marks in the
-plan, and always before a pull request is marked ready. For a migration, the tester
-also tests old against new, checks ported tests for weakened assertions, and at each
+No piece starts on top of a `standard` or `high` piece until that piece's checks pass. At
+milestones master marks in the plan, and before a pull request is marked ready, the
+reviewer covers the `low` pieces and how all the pieces fit together. For a migration, the
+tester also tests old against new, checks ported tests for weakened assertions, and at each
 milestone has an independent subagent write behavior tests from the old system alone.
 
 ## debug
@@ -92,7 +93,7 @@ debugger session, stacked down the right side in the order you list them.
 |---|---|
 | master | Pins down the symptom and versions, asks each debugger about its repo, reports to you. Doesn't edit files. |
 | one debugger per repo | Researches its own repo at the ref you actually run. The role is named after the repo's directory. |
-| verifier | Re-checks each finding against the source before master reports it: confirmed, refuted or unverified. |
+| verifier | Re-checks each finding against the source as it arrives, before anyone builds on it, through a fresh subagent: confirmed, refuted or unverified. |
 
 The whole team is read-only. Nobody edits, commits or switches branches, and nobody
 runs anything that changes real infrastructure. Read-only calls against a real account
@@ -122,7 +123,7 @@ bin/rex-team up -n devteam-search multidev ~/dev/api ~/dev/web
 | master | Plans the change repo by repo, settles the interface and the pinned ref between a producer and its consumers, delegates, reports to you. Doesn't edit files. |
 | one implementor per repo | Writes production code in its own repo only, through subagents, with the `rex-team:arena` skill. The role is named after the repo's directory. |
 | tester | Writes and runs tests in any repo, including each consumer against the producer's changed version. |
-| reviewer | Read-only review of every repo's diff and of the seams between repos. |
+| reviewer | Read-only review of each task once the tester passes it, through a fresh subagent on Sonnet (Opus for risky changes). A final review covers small tasks and the seams between repos. Skips docs. |
 
 master, tester and reviewer start in the first repo and can read the others. Nobody
 switches branches, stashes or discards work the team didn't make, nobody runs anything
@@ -162,7 +163,7 @@ devteam or multidev to turn into production code.
 | designer | Fable | Brings 2 or 3 options with their tradeoffs, shown as CLI transcripts, before-and-after config or API calls, or HTML mockups. Then writes the spec. Doesn't edit the repos. |
 | writer | Opus | Names, help text, error messages and docs: a terminology list and a copy deck the prototypers apply verbatim. In the repos it edits documentation only. |
 | researcher | Opus | Tests the product from the outside. It never reads the source, the design or the copy. It sends tasks to participants (fresh Sonnet subagents that have never seen the product), reviews usability and accessibility itself, and reports findings by severity. |
-| one prototyper per repo | Sonnet | Builds the chosen design on the prototype branch through subagents, takes shortcuts where users won't see them and lists each one, and commits when master says. The role is named after the repo's directory. |
+| one prototyper per repo | Sonnet | Builds the chosen design on the prototype branch through subagents, takes shortcuts where users won't see them and lists each one, has a fresh subagent check the build against the spec and copy, and commits when master says. The role is named after the repo's directory. |
 
 The models follow what leaves the team as is. The design, the copy and the findings
 that drive the decisions get the stronger models. The prototypes, which the dev team
@@ -277,7 +278,7 @@ rex config reload   # apply an edit to a running Rex
 - `down` kills every pane in the session, including any session mid-task.
 - Sessions don't commit or push unless told to. The prompts say so.
 - devteam opens pull requests as drafts. master marks one ready (`gh pr ready`) once every
-  piece passed the checks its tier calls for, the milestone review of its code reports
+  piece passed the checks its tier calls for, any milestone review it needs reports
   nothing blocking and CI is green, then tells you it's ready for your review. A
   docs-only pull request needs only green CI.
 - Cross-session messages need the receiving session's permission mode to allow them. All

@@ -49,13 +49,20 @@ asks for it in the task file.
 |---|---|---|
 | `docs` | Every changed file is prose read only by people: README, docs, guides, changelog, comments-only edits. A Markdown file a program loads (a prompt, a skill, a template) is code, not docs. | None. Master reads the diff. **No tester, no reviewer.** |
 | `low` | Small and local, covered by existing tests, no change to an interface, data, config, build, dependency or security. | Implementor runs the full relevant test suite. Covered by the next milestone review. |
-| `standard` | Anything that isn't `low` or `high`. The default when unsure. | Tester checks it against the criteria. Covered by the next milestone review. |
-| `high` | Touches a public interface, data or schema, auth or security, concurrency, error handling across layers, build, CI or dependencies, removes behavior, is hard to undo, or the user asked for review. | Tester, then reviewer on this piece. |
+| `standard` | Anything that isn't `low` or `high`. The default when unsure. | Tester checks it against the criteria, then reviewer reviews this piece once. |
+| `high` | Touches a public interface, data or schema, auth or security, concurrency, error handling across layers, build, CI or dependencies, removes behavior, is hard to undo, or the user asked for review. | The same as `standard`. The reviewer uses a stronger model where its role says to. |
 
 A **milestone** is a point master marks in `plan.md`: the end of a batch of related
 pieces, and always before a pull request is marked ready. At a milestone the reviewer
-reviews the combined diff of the `low` and `standard` pieces since the last milestone,
-leaving out `docs` files. A milestone with only `docs` pieces gets no review.
+reviews the `low` pieces since the last milestone, which nobody has reviewed yet, and how
+all the pieces since then fit together. It leaves out `docs` files and doesn't repeat the
+reviews of single pieces. A milestone gets no review when it holds only `docs` pieces, or
+one reviewed piece and nothing else but `docs`.
+
+**Review before building on it.** A mistake in one piece carries into the pieces built on
+it, so no piece starts on top of a `standard` or `high` piece until that piece's checks
+have passed. One review per piece is the default. After a fix, the reviewer checks only
+the blocking findings and the lines the fix changed.
 
 ### Migrations
 
@@ -77,7 +84,7 @@ are added:
 Open every pull request as a draft (`gh pr create --draft`). A draft is not ready for a
 human to review. Only master marks it ready (`gh pr ready <number>`), and only once the
 change is ready for human review: every piece in it passed the checks its tier calls
-for, the milestone review of its code reports nothing blocking, and the PR's CI checks
+for, any milestone review the tiers call for reports nothing blocking, and the PR's CI checks
 are green (`gh pr checks <number>`). A pull request that changes only `docs` files needs
 no tester or reviewer, only green CI. A new push that needs fresh verification puts it
 back to draft (`gh pr ready --undo <number>`) until that verification passes.

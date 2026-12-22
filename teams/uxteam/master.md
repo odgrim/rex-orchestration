@@ -38,7 +38,9 @@ Ask the user about anything you would otherwise guess.
 4. **Build.** Name the branch `ux/<topic>`. When the design crosses repos, settle the
    interface first: what each side relies on, and in which order they build. Give each
    prototyper its part of the spec and the deck, and have the writer edit the docs on the
-   same branch. Each prototyper reports a new kit.
+   same branch. Each prototyper has its build checked against the spec and the deck, then
+   reports a new kit. Don't send the researcher a kit with a blocking difference left in it:
+   participants would be testing a build mistake instead of the design.
 5. **Re-test.** Send the researcher the same personas and tasks with the new kit. It
    runs fresh participants. Compare the results with the baseline on the brief's measures.
 6. **Iterate or stop.** If a task still fails or something new broke, go back to step 2
