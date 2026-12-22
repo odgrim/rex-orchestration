@@ -20,9 +20,17 @@
 
 TEAM_REPOS=many
 
+# A shared scratchpad for plans, rules, task files, reports and the progress log, at
+# <first repo>/.rex-team/<team name>/ and ignored by git. See team-protocol.md.
+TEAM_SCRATCHPAD=yes
+
+# Files loaded into the sessions when they start and after a compaction ("file role..."
+# lines; no roles means every role), so a summary can't lose the rules or the plan.
+TEAM_RELOAD=("rules.md" "plan.md master")
+
 # "role model" lines: the model a role's session starts on (claude --model). A role not
-# listed uses your default model, which should be a strong one. The reviewer checks one
-# task's diff against written criteria, and starts a stronger subagent for risky changes.
+# listed uses your default model, which should be a strong one. The reviewer reads
+# diffs against written criteria, and starts a stronger subagent for risky changes.
 TEAM_MODELS=("reviewer sonnet")
 
 # The role name for repo $1: its directory name, made safe for a session name.
@@ -54,7 +62,7 @@ team_layout() {
 }
 
 # master, tester and reviewer start in the first repo and can read the rest. Each
-# implementor works in its own repo.
+# implementor works in its own repo and can also reach the scratchpad.
 team_role_dir() {
   local i
   case "$1" in
@@ -76,6 +84,9 @@ team_role_add_dirs() {
     master | tester | reviewer)
       if [ "${#REPOS[@]}" -gt 1 ]; then printf '%s\n' "${REPOS[@]:1}"; fi
       ;;
+    # The first repo's implementor already has the scratchpad in its working directory.
+    "$(repo_role "${REPOS[0]}")") ;;
+    *) printf '%s\n' "$SCRATCHPAD" ;;
   esac
 }
 

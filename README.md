@@ -36,8 +36,8 @@ To run it from anywhere, link it onto your `PATH`: `ln -s "$PWD/bin/rex-team" ~/
 |---|---|
 | master | Plans, delegates, checks the tree, reports to you. Doesn't edit files. |
 | implementor | Writes production code, giving each task to a fresh subagent. master restarts its session before each new piece. When it judges a task has more than one reasonable design, it runs the `rex-team:arena` skill (see [Skills](#skills)). The only one that edits non-test source. |
-| tester | Writes and runs tests through a fresh subagent per piece. Doesn't touch production code. |
-| reviewer | Read-only review of the diff through a fresh subagent per review, on Sonnet. Reports blocking issues and nits. Skips docs. |
+| tester | The independent check on each `standard` or `high` piece, through a fresh subagent: reviews the diff, runs the change, adds the missing tests. Doesn't touch production code. |
+| reviewer | Read-only second review of `high` pieces, and of milestones, through a fresh subagent on Sonnet (Opus for risky changes). Reports blocking issues and nits. |
 
 Workers report to master, not to each other, unless master says otherwise.
 All four share **one working tree**, so the role rules are what keep them from
@@ -52,6 +52,10 @@ files. `up` creates the directory and adds `.rex-team/` to the repo's
 team you start again with the same name picks up where it stopped. Delete it yourself
 when the job is done.
 
+`up` also adds a Claude Code hook that loads `rules.md` into every session, and `plan.md`
+into master's, at the start and after each compaction. A summary can't lose them, and a
+restarted master finds the unfinished plan and asks whether to resume it.
+
 **Fresh implementor per piece.** The implementor's pane runs its session in a loop.
 `up` writes a `respawn` command to the team's state directory and names it in master's
 prompt. Before each new piece, master runs `respawn implementor`: it marks the pane,
@@ -63,10 +67,10 @@ checks it:
 
 | Tier | Checks |
 |---|---|
-| `docs` | None. Prose-only changes never go to the tester or reviewer. |
+| `docs` | None. Changes to docs or comments get no tester, no reviewer and no test runs. |
 | `low` | The implementor runs the full test suite. |
-| `standard` | The tester checks it against its criteria, then the reviewer reviews that piece once. |
-| `high` | The same, with the review on Opus where it touches security, auth, data loss or concurrency. |
+| `standard` | The tester reviews the diff, runs the change and adds the missing tests. |
+| `high` | The same, then a separate review by the reviewer, on Opus where it touches security, auth, data loss or concurrency. |
 
 No piece starts on top of a `standard` or `high` piece until that piece's checks pass. At
 milestones master marks in the plan, and before a pull request is marked ready, the
@@ -122,13 +126,16 @@ bin/rex-team up -n devteam-search multidev ~/dev/api ~/dev/web
 |---|---|
 | master | Plans the change repo by repo, settles the interface and the pinned ref between a producer and its consumers, delegates, reports to you. Doesn't edit files. |
 | one implementor per repo | Writes production code in its own repo only, through subagents, with the `rex-team:arena` skill. The role is named after the repo's directory. |
-| tester | Writes and runs tests in any repo, including each consumer against the producer's changed version. |
-| reviewer | Read-only review of each task once the tester passes it, through a fresh subagent on Sonnet (Opus for risky changes). A final review covers small tasks and the seams between repos. Skips docs. |
+| tester | The independent check on each piece, as in devteam, in any repo. Checks each consumer against the producer's changed version. |
+| reviewer | Read-only second review of `high` pieces, and of milestones, including the seams between repos. |
 
 master, tester and reviewer start in the first repo and can read the others. Nobody
 switches branches, stashes or discards work the team didn't make, nobody runs anything
 that changes real infrastructure, and read-only calls against a real account wait for
 your go-ahead. Pull requests open as drafts, as in devteam.
+
+multidev uses devteam's tiers and scratchpad. The scratchpad is in the first repo, at
+`<first repo>/.rex-team/<name>/`, and every session can reach it.
 
 ## uxteam
 
@@ -176,7 +183,8 @@ person would stop at. To change a role's model, edit `TEAM_MODELS` in
 The team shares a workspace, `~/.local/share/rex-team/<name>`, that `down` leaves in
 place. It holds `brief.md`, `research/`, `design/`, `copy/` and `handoff.md`. The
 researcher works in `research/` and can reach no repo. Only master messages it, so it
-never learns what the team intends. master, designer and writer start in the first repo
+never learns what the team intends. `brief.md` is loaded into every other session at the
+start and after a compaction. master, designer and writer start in the first repo
 and can reach the others. Nobody pushes or opens pull requests unless you say so. The
 rules on real infrastructure are the same as multidev's, and participants never use a
 real account.
@@ -246,7 +254,14 @@ To let the first role restart a role's session, list the role in `TEAM_RESPAWN_R
 `team.sh`. `up` then writes `<state dir>/respawn` and names it in the first role's prompt.
 
 To give the team a shared scratchpad at `<first repo>/.rex-team/<name>/`, set
-`TEAM_SCRATCHPAD=yes` in `team.sh`. Its prompts then say what goes in it.
+`TEAM_SCRATCHPAD=yes` in `team.sh`. Its prompts then say what goes in it. `team.sh` can use
+`$SCRATCHPAD` in `team_role_add_dirs`.
+
+To load shared files into sessions when they start and after a compaction, list them in
+`TEAM_RELOAD` as `"file role..."` lines (no roles means every role). Files are relative to
+the scratchpad, or to the workspace if the class has no scratchpad. `up` writes the hooks
+to `<state dir>/<role>.settings.json` and passes it with `claude --settings`. Claude Code
+cuts a hook's output off at 10,000 characters, so keep these files short.
 
 A class that sets `TEAM_WORKSPACE=1` gets a directory the whole team shares and that
 outlives it: `~/.local/share/rex-team/<name>`, or `~/.local/share/rex-team-<name>` on a

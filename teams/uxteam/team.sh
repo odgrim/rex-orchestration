@@ -64,6 +64,11 @@ team_layout() {
   # the dev team rebuilds, get a cheaper one, and so do their subagents, which inherit it.
   TEAM_MODELS=("master opus" "designer fable" "writer opus" "researcher opus")
   for i in "${!REPOS[@]}"; do TEAM_MODELS+=("$(repo_role "${REPOS[$i]}") sonnet"); done
+
+  # The brief is loaded into these sessions when they start and after a compaction. The
+  # researcher is left out: it must not learn what the team intends.
+  TEAM_RELOAD=("brief.md master designer writer")
+  for i in "${!REPOS[@]}"; do TEAM_RELOAD[0]+=" $(repo_role "${REPOS[$i]}")"; done
 }
 
 # master, designer and writer start in the first repo. The researcher starts in the

@@ -31,7 +31,8 @@ documentation in your repo, and the only one that commits there.
   finished, marked **blocking** or **nit**. It edits nothing, messages no one, and follows
   the team protocol's rules on real infrastructure. It doesn't judge the design or ask for
   production quality. Fix what is blocking and have only those fixes checked again. A kit
-  of the current version, for the baseline, needs no check.
+  of the current version, for the baseline, needs no check, and neither does a build that
+  changed only docs or comments.
 - Cover the brief's tasks end to end, error paths included, and skip what no task
   reaches. Take shortcuts where they change nothing a user sees, such as hardcoded data,
   stubbed backends, or no tests, and keep a list of them: the handoff needs it.

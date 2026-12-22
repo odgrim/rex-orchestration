@@ -26,6 +26,9 @@ WORKSPACE_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/rex-team"
 # This team's workspace, or empty. Set by cmd_up before team_layout runs, so a class's
 # team.sh can use it in its role functions.
 WORKSPACE=""
+# This team's scratchpad (see make_scratchpad), or empty. Set by cmd_up before team_layout
+# runs, for the same reason.
+SCRATCHPAD=""
 # The program each pane runs. Override to test a layout without starting Claude,
 # for example REX_TEAM_AGENT_CMD=echo.
 AGENT_CMD="${REX_TEAM_AGENT_CMD:-claude}"
@@ -183,6 +186,31 @@ make_scratchpad() {
   [ "$code" = 0 ] || die "could not create the scratchpad in $1/.rex-team/$2 (exit $code)"
 }
 
+# The shared files loaded into role $1's session, one path per line, from its class's
+# TEAM_RELOAD: "file role..." lines, where a line with no roles is for every role. Files
+# are in the scratchpad, or in the workspace for a class with no scratchpad.
+reload_files() {
+  local line file roles base="${SCRATCHPAD:-$WORKSPACE}"
+  for line in ${TEAM_RELOAD[@]+"${TEAM_RELOAD[@]}"}; do
+    read -r file roles <<<"$line"
+    case " $roles " in "  " | *" $1 "*) printf '%s/%s\n' "$base" "$file" ;; esac
+  done
+}
+
+# Claude settings, as JSON, with one SessionStart hook for each file path on stdin. Claude
+# runs these hooks when a session starts or resumes, and after /clear or a compaction, and
+# puts what they print in its context. Each hook's output has its own size limit, so a
+# long file can't crowd out another.
+reload_settings() {
+  local f cmds=()
+  while IFS= read -r f; do
+    # shellcheck disable=SC2016  # $f is for the hook's shell to expand
+    cmds+=("f=$(qdir "$f")"'; [ ! -s "$f" ] || { printf "The team file %s, as it is now:\n\n" "$f"; cat "$f"; }')
+  done
+  jq -n '{hooks: {SessionStart: [{hooks: [$ARGS.positional[] | {type: "command", command: .}]}]}}' \
+    --args "${cmds[@]}"
+}
+
 # Whether role $1's pane restarts its session when asked: its class lists it in
 # TEAM_RESPAWN_ROLES.
 respawns() {
@@ -323,6 +351,9 @@ cmd_up() {
     fi
   fi
 
+  # The scratchpad lives in the first repo.
+  [ "${TEAM_SCRATCHPAD:-no}" != yes ] || SCRATCHPAD="${REPOS[0]}/.rex-team/$name"
+
   # A class that takes many repos builds its roles and layout from them.
   if declare -F team_layout >/dev/null; then team_layout; fi
 
@@ -352,6 +383,15 @@ cmd_up() {
     grep -qxF -- "$r" <<<"$(printf '%s\n' "${TEAM_ROLES[@]}")" || die "TEAM_RESPAWN_ROLES names '$r', which isn't a role"
     [ "$r" != "${TEAM_ROLES[0]}" ] || die "TEAM_RESPAWN_ROLES can't name '$r': the first role runs the respawn command"
   done
+  local rline rfile rroles
+  for rline in ${TEAM_RELOAD[@]+"${TEAM_RELOAD[@]}"}; do
+    [ -n "$SCRATCHPAD$WORKSPACE" ] || die "TEAM_RELOAD needs TEAM_SCRATCHPAD or TEAM_WORKSPACE"
+    read -r rfile rroles <<<"$rline"
+    case "$rfile" in '' | /* | *..* | *[!A-Za-z0-9._/-]*) die "team.sh: bad file in TEAM_RELOAD line '$rline'" ;; esac
+    for r in $rroles; do
+      grep -qxF -- "$r" <<<"$(printf '%s\n' "${TEAM_ROLES[@]}")" || die "TEAM_RELOAD names '$r', which isn't a role"
+    done
+  done
   # The respawn command, as the first role's prompt names it: on a host it lives in the
   # host's state directory.
   local respawn_cmd=""
@@ -359,9 +399,6 @@ cmd_up() {
     # shellcheck disable=SC2088  # the tilde is for the first role's shell on the host
     if [ -n "$HOST" ]; then respawn_cmd="~/.local/state/rex-team-$name/respawn"; else respawn_cmd="$STATE_ROOT/$name/respawn"; fi
   fi
-  # The scratchpad lives in the first repo, which every role can read.
-  local scratch=""
-  [ "${TEAM_SCRATCHPAD:-no}" != yes ] || scratch="${REPOS[0]}/.rex-team/$name"
 
   # Roles in different directories get each one's directory in the roster.
   local first_dir multidir=0
@@ -412,7 +449,7 @@ cmd_up() {
   fi
   # Block commands take -s as well as the block: a block ID alone doesn't say which
   # session to look in.
-  [ -z "$scratch" ] || make_scratchpad "${REPOS[0]}" "$name" "$session"
+  [ -z "$SCRATCHPAD" ] || make_scratchpad "${REPOS[0]}" "$name" "$session"
   rx block rename -s "$session" "$first" "${TEAM_ROLES[0]}" >/dev/null
   PANES="${TEAM_ROLES[0]}=$first"
 
@@ -433,7 +470,7 @@ cmd_up() {
   done
 
   # Write each role's prompt.
-  local roster adds
+  local roster adds reloads
   roster=""
   for r in "${TEAM_ROLES[@]}"; do
     if [ "$multidir" = 1 ]; then
@@ -462,8 +499,8 @@ cmd_up() {
           [ -z "$d" ] || printf -- '- `%s`\n' "$d"
         done <<<"$adds"
       fi
-      if [ -n "$scratch" ]; then
-        printf '\nThe team scratchpad is `%s`. The team protocol says what goes in it.\n' "$scratch"
+      if [ -n "$SCRATCHPAD" ]; then
+        printf '\nThe team scratchpad is `%s`. The team protocol says what goes in it.\n' "$SCRATCHPAD"
       fi
       if [ -n "$respawn_cmd" ] && [ "$role" = "${TEAM_ROLES[0]}" ]; then
         printf '\nTo end a teammate'"'"'s session and start it fresh, with the same name and prompt, run `%s <role>`. It works for: %s.\n' \
@@ -474,6 +511,8 @@ cmd_up() {
       printf '\n'
       cat "$tdir/$(role_prompt "$role")"
     } >"$state/$role.md"
+    reloads="$(reload_files "$role")"
+    [ -z "$reloads" ] || reload_settings <<<"$reloads" >"$state/$role.settings.json"
   done
 
   # The respawn command: it marks the role's pane to restart, then has its session /exit.
@@ -548,6 +587,14 @@ cmd_up() {
         cmd="$cmd --plugin-dir $(q "$state/plugin")"
       fi
     fi
+    if [ -n "$(reload_files "$role")" ]; then
+      if [ -n "$HOST" ]; then
+        # shellcheck disable=SC2016  # $HOME must stay literal: the host's shell expands it
+        cmd="$cmd --settings "'"$HOME/.local/state/rex-team-'"$name/$role"'.settings.json"'
+      else
+        cmd="$cmd --settings $(q "$state/$role.settings.json")"
+      fi
+    fi
     cmd="$cmd --append-system-prompt-file $pfile"
     if respawns "$role"; then
       # Run the session in a loop that starts it again only when the respawn command left
@@ -579,7 +626,7 @@ cmd_up() {
   done
   [ -z "$WORKSPACE" ] || echo "  workspace: $WORKSPACE${HOST:+ (on $HOST)}"
   echo "  sessions:  $(printf '%s ' "${TEAM_ROLES[@]/#/$name-}")"
-  [ -z "$scratch" ] || echo "  scratchpad: $scratch${HOST:+ (on $HOST)}"
+  [ -z "$SCRATCHPAD" ] || echo "  scratchpad: $SCRATCHPAD${HOST:+ (on $HOST)}"
   echo "  talk to '$name-${TEAM_ROLES[0]}' (top-left pane); stop with: rex-team down ${HOST:+-S $HOST }$name"
 }
 

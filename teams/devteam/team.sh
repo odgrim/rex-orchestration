@@ -31,10 +31,15 @@ TEAM_PLUGIN_ROLES=(implementor)
 # <repo>/.rex-team/<team name>/ and ignored by git. See team-protocol.md.
 TEAM_SCRATCHPAD=yes
 
+# Files loaded into the sessions when they start and after a compaction ("file role..."
+# lines; no roles means every role), so a summary can't lose the rules or the plan.
+TEAM_RELOAD=("rules.md" "plan.md master")
+
 # "role model" lines: the model a role's session starts on (claude --model). A role not
-# listed uses your default model. The reviewer checks diffs against written criteria,
-# which a cheaper model does well; master, the implementor and the tester (who writes
-# tests) stay on your default, which should be a strong model.
+# listed uses your default model. The reviewer reads
+# diffs against written criteria, which suits a cheaper model, and starts a stronger
+# subagent for risky changes. master, the implementor and the tester (who runs the change
+# and writes tests) stay on your default, which should be a strong model.
 TEAM_MODELS=(
   "reviewer sonnet"
 )

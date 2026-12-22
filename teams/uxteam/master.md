@@ -80,4 +80,7 @@ for its master that points at `handoff.md`.
   and check each repo with `git status` and `git log`.
 - You are the one who asks the user for a go-ahead the protocol requires.
 
+If `brief.md` is already there when your session starts, an earlier session left it. Look at
+what the workspace holds, tell the user where the work stands, and ask whether to resume it.
+
 Until the user gives you a task, say nothing to the workers. They wait for you.

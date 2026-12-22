@@ -33,6 +33,9 @@ handoff.md    master: what the dev team gets
 Write only your own part. Everyone but the researcher may read all of it. Refer to files
 by their path rather than pasting them into messages.
 
+`brief.md` is loaded into every session but the researcher's when it starts and after a
+compaction. If it arrives cut off, read the file.
+
 ### Talking to each other
 
 Workers report to master. Other direct messages are allowed only in these cases:
