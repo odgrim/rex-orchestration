@@ -12,6 +12,7 @@ teammates by name and explains how to use them.
 bin/rex-team up devteam ~/dev/some/repo          # session "devteam-repo"
 bin/rex-team up devteam ~/dev/some/repo my-name  # pick the name yourself
 bin/rex-team up -n debug-login debug ~/dev/web ~/dev/api  # one debugger per repo
+bin/rex-team up -n ux-onboarding uxteam ~/dev/cli ~/dev/docs  # design and prototype
 bin/rex-team down devteam-repo                   # kill the Rex session
 ```
 
@@ -128,6 +129,57 @@ switches branches, stashes or discards work the team didn't make, nobody runs an
 that changes real infrastructure, and read-only calls against a real account wait for
 your go-ahead. Pull requests open as drafts, as in devteam.
 
+## uxteam
+
+```
++-----------------+-----------------+
+| master          | designer        |
+|                 +-----------------+
+|                 | writer          |
+|                 +-----------------+
+|                 | researcher      |
+|                 +-----------------+
+|                 | <repo 1>        |
+|                 +-----------------+
+|                 | <repo 2>        |
++-----------------+-----------------+
+```
+
+A UX and developer-experience team for a CLI, API, config, docs or web UI, across one or
+more repos:
+
+```sh
+bin/rex-team up -n ux-onboarding uxteam ~/dev/cli ~/dev/docs
+```
+
+It finds where users struggle, designs a fix, builds a prototype and tests it again with
+new participants. It ends with a `ux/<topic>` branch in each repo and a handoff for
+devteam or multidev to turn into production code.
+
+| Role | Model | Does |
+|---|---|---|
+| master | Opus | Design lead. Writes the brief (users, tasks, measures, compatibility constraints), chooses among the designs, takes product decisions to you, writes the handoff. Doesn't edit the repos. |
+| designer | Fable | Brings 2 or 3 options with their tradeoffs, shown as CLI transcripts, before-and-after config or API calls, or HTML mockups. Then writes the spec. Doesn't edit the repos. |
+| writer | Opus | Names, help text, error messages and docs: a terminology list and a copy deck the prototypers apply verbatim. In the repos it edits documentation only. |
+| researcher | Opus | Tests the product from the outside. It never reads the source, the design or the copy. It sends tasks to participants (fresh Sonnet subagents that have never seen the product), reviews usability and accessibility itself, and reports findings by severity. |
+| one prototyper per repo | Sonnet | Builds the chosen design on the prototype branch through subagents, takes shortcuts where users won't see them and lists each one, and commits when master says. The role is named after the repo's directory. |
+
+The models follow what leaves the team as is. The design, the copy and the findings
+that drive the decisions get the stronger models. The prototypes, which the dev team
+rebuilds, get Sonnet. The designer gets Fable because its options decide the result more
+than any other role's work. The participants run on Sonnet because a capable user stands
+in for real users better than the strongest model, which works its way past friction a
+person would stop at. To change a role's model, edit `TEAM_MODELS` in
+`team_layout` in `teams/uxteam/team.sh`.
+
+The team shares a workspace, `~/.local/share/rex-team/<name>`, that `down` leaves in
+place. It holds `brief.md`, `research/`, `design/`, `copy/` and `handoff.md`. The
+researcher works in `research/` and can reach no repo. Only master messages it, so it
+never learns what the team intends. master, designer and writer start in the first repo
+and can reach the others. Nobody pushes or opens pull requests unless you say so. The
+rules on real infrastructure are the same as multidev's, and participants never use a
+real account.
+
 ## Names
 
 For `rex-team up devteam ~/dev/foo`:
@@ -147,7 +199,7 @@ For `rex-team up devteam ~/dev/foo`:
 `up` writes one prompt per role to `${XDG_STATE_HOME:-~/.local/state}/rex-team/<name>/<role>.md`
 and starts Claude with `--append-system-prompt-file` pointing at it. A prompt has three parts:
 
-1. A header generated at launch: the session's own name, the repo, the scratchpad if the class has one, and every teammate's session name.
+1. A header generated at launch: the session's own name, the repo, the team's scratchpad and workspace if the class has them, and every teammate's session name.
 2. `teams/<class>/team-protocol.md`: how the team works and how to use `SendMessage` and `ListAgents`.
 3. `teams/<class>/<role>.md`: what this role does and doesn't do.
 
@@ -186,13 +238,20 @@ directory, prompt file and extra readable directories. See `teams/debug/team.sh`
 To give roles the skills in `plugin/`, list them in `TEAM_PLUGIN_ROLES` in `team.sh`.
 
 To start a role on a particular model, add a `"role model"` line to `TEAM_MODELS` in
-`team.sh` (passed as `claude --model`). Roles not listed use your default model.
+`team.sh` (passed as `claude --model`). Roles not listed use your default model. A class
+whose roles depend on its repos can fill `TEAM_MODELS` in `team_layout`, as uxteam does.
 
 To let the first role restart a role's session, list the role in `TEAM_RESPAWN_ROLES` in
 `team.sh`. `up` then writes `<state dir>/respawn` and names it in the first role's prompt.
 
 To give the team a shared scratchpad at `<first repo>/.rex-team/<name>/`, set
 `TEAM_SCRATCHPAD=yes` in `team.sh`. Its prompts then say what goes in it.
+
+A class that sets `TEAM_WORKSPACE=1` gets a directory the whole team shares and that
+outlives it: `~/.local/share/rex-team/<name>`, or `~/.local/share/rex-team-<name>` on a
+host. `down` leaves it, and a later team of the same name picks it up. `team.sh` can use
+`$WORKSPACE` in `team_role_dir` and `team_role_add_dirs`. `up` creates any role
+directory inside it, and every prompt names it. See `teams/uxteam/team.sh`.
 
 A class written for one particular repo can stay on your machine: keep it under `teams/`
 and list its directory in `.git/info/exclude`, so git ignores it and `up` still finds it.

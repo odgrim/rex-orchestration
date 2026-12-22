@@ -1,0 +1,109 @@
+# shellcheck shell=bash disable=SC2034
+# uxteam: a UX and developer-experience team across one or more repos. A design lead,
+# designer, writer and researcher cover every repo, and each repo gets its own prototyper.
+# The team finds where users struggle, designs a fix, prototypes it and re-tests it. It
+# ends with a prototype branch in each repo and a handoff that devteam or multidev turns
+# into production code.
+#
+# Sourced by bin/rex-team (bash 3.2 compatible: no associative arrays). Takes one or
+# more repos:
+#
+#   rex-team up -n ux-onboarding uxteam ~/dev/cli ~/dev/docs
+#
+#   +-----------------+-----------------+
+#   | master          | designer        |
+#   |                 +-----------------+
+#   |                 | writer          |
+#   |                 +-----------------+
+#   |                 | researcher      |
+#   |                 +-----------------+
+#   |                 | <repo 1>        |
+#   |                 +-----------------+
+#   |                 | <repo 2>        |
+#   +-----------------+-----------------+
+#
+# master has the left column to itself. Everyone it delegates to is stacked down the
+# right, at equal heights: designer, writer, researcher, then one prototyper per repo in
+# the order the repos are given. A prototyper's role name is its repo's directory name.
+# Every prototyper reads prototyper.md.
+#
+# The team shares a workspace (see TEAM_WORKSPACE in bin/rex-team) that holds the brief,
+# the research, the design, the copy and the handoff, and that outlives the team. The
+# researcher works inside it and reads no repo, so it meets the product as users do.
+
+TEAM_REPOS=many
+TEAM_WORKSPACE=1
+
+# The role name for repo $1: its directory name, made safe for a session name.
+repo_role() { printf '%s' "${1##*/}" | tr -c 'A-Za-z0-9._-' '-'; }
+
+# Called by bin/rex-team once REPOS holds the repos' absolute paths.
+team_layout() {
+  local n i left role prev="" right=(designer writer researcher)
+  for i in "${!REPOS[@]}"; do right+=("$(repo_role "${REPOS[$i]}")"); done
+  n=${#right[@]}
+  TEAM_ROLES=(master "${right[@]}")
+  TEAM_PLACE=()
+  TEAM_PLUGIN_ROLES=()
+  for i in "${!right[@]}"; do
+    role=${right[$i]}
+    if [ "$i" -eq 0 ]; then
+      # The first worker takes the whole right column.
+      TEAM_PLACE+=("$role master right 50")
+    else
+      # Split the pane above so every worker ends up the same height: the new pane gets
+      # all but one share of the space that is left.
+      left=$((n - i + 1))
+      TEAM_PLACE+=("$role $prev below $(((100 * (left - 1) + left / 2) / left))")
+    fi
+    prev=$role
+  done
+
+  # Each role's model ("role model" lines). What leaves this team as is (the design, the
+  # copy, the findings the decisions rest on) gets a stronger model. The prototypes, which
+  # the dev team rebuilds, get a cheaper one, and so do their subagents, which inherit it.
+  TEAM_MODELS=("master opus" "designer fable" "writer opus" "researcher opus")
+  for i in "${!REPOS[@]}"; do TEAM_MODELS+=("$(repo_role "${REPOS[$i]}") sonnet"); done
+}
+
+# master, designer and writer start in the first repo. The researcher starts in the
+# workspace, outside every repo. Each prototyper works in its own repo.
+team_role_dir() {
+  local i
+  case "$1" in
+    master | designer | writer)
+      printf '%s\n' "${REPOS[0]}"
+      return 0
+      ;;
+    researcher)
+      printf '%s\n' "$WORKSPACE/research"
+      return 0
+      ;;
+  esac
+  for i in "${!REPOS[@]}"; do
+    if [ "$(repo_role "${REPOS[$i]}")" = "$1" ]; then
+      printf '%s\n' "${REPOS[$i]}"
+      return 0
+    fi
+  done
+}
+
+# Everyone but the researcher reaches the workspace. master, designer and writer also
+# reach every repo. The researcher gets neither.
+team_role_add_dirs() {
+  case "$1" in
+    researcher) ;;
+    master | designer | writer)
+      if [ "${#REPOS[@]}" -gt 1 ]; then printf '%s\n' "${REPOS[@]:1}"; fi
+      printf '%s\n' "$WORKSPACE"
+      ;;
+    *) printf '%s\n' "$WORKSPACE" ;;
+  esac
+}
+
+team_role_prompt() {
+  case "$1" in
+    master | designer | writer | researcher) printf '%s.md\n' "$1" ;;
+    *) printf 'prototyper.md\n' ;;
+  esac
+}

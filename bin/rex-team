@@ -19,6 +19,13 @@ ROOT="$(cd -P "$(dirname "$src")/.." && pwd)"
 # Generated per-role prompts live here while a team runs, so you can read exactly
 # what each session was told. On a remote host they live in ~/.local/state/rex-team-<name>.
 STATE_ROOT="${XDG_STATE_HOME:-$HOME/.local/state}/rex-team"
+# A class that sets TEAM_WORKSPACE=1 gets a directory the whole team shares, which outlives
+# the team: `down` leaves it, and a later team of the same name finds it again. On a
+# remote host it is ~/.local/share/rex-team-<name> there.
+WORKSPACE_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/rex-team"
+# This team's workspace, or empty. Set by cmd_up before team_layout runs, so a class's
+# team.sh can use it in its role functions.
+WORKSPACE=""
 # The program each pane runs. Override to test a layout without starting Claude,
 # for example REX_TEAM_AGENT_CMD=echo.
 AGENT_CMD="${REX_TEAM_AGENT_CMD:-claude}"
@@ -40,6 +47,9 @@ and the prefix of each Claude session name: <name>-<role>.
 -S host runs the team on that Rex host (a label from `rex hosts`). Each <repo-dir> is then
 a path on the host, so give it in full: this machine's shell would expand a leading ~
 to this machine's home. The host needs claude on its PATH.
+
+A class with a workspace (such as uxteam) keeps it after down, at
+~/.local/share/rex-team/<name>, or ~/.local/share/rex-team-<name> on a host.
 EOF
 }
 
@@ -56,6 +66,27 @@ valid_name() {
 
 # Shell-quote one word, for building the command typed into a pane.
 q() { printf '%q' "$1"; }
+
+# Shell-quote a directory for the command typed into a pane. A leading ~/ stays unquoted,
+# so the pane's shell expands it: that is how a path under a remote host's home is written.
+# shellcheck disable=SC2088  # the ~ is meant literally here
+qdir() {
+  case "$1" in
+    '~/'*) printf '~/%s' "$(q "${1#"~/"}")" ;;
+    *) q "$1" ;;
+  esac
+}
+
+# The directory a role's pane is created in. Rex can't expand ~ on a host, so a role
+# whose directory is under the host's home starts in the first repo and changes directory
+# in its launch command.
+# shellcheck disable=SC2088  # the ~ is meant literally here
+pane_dir() {
+  case "$1" in
+    '~/'*) printf '%s\n' "${REPOS[0]}" ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
 
 need() { command -v "$1" >/dev/null 2>&1 || die "'$1' is not on PATH"; }
 
@@ -89,6 +120,12 @@ role_prompt() {
 # Extra directories the role's session may read, one per line (claude --add-dir).
 role_add_dirs() {
   if declare -F team_role_add_dirs >/dev/null; then team_role_add_dirs "$1"; fi
+}
+# Whether directory $1 is the team's workspace or inside it.
+in_workspace() {
+  [ -n "$WORKSPACE" ] || return 1
+  case "$1" in "$WORKSPACE" | "$WORKSPACE"/*) return 0 ;; esac
+  return 1
 }
 # Whether the role loads this repo's plugin/ (claude --plugin-dir): its class lists it in
 # TEAM_PLUGIN_ROLES.
@@ -170,6 +207,19 @@ remote_rm_state() {
   # shellcheck disable=SC2016  # $HOME and $1 are for the host's shell to expand
   rx run -s "$1" --label cleanup --focus=false --wait --json -- \
     sh -c 'rm -rf -- "$HOME/.local/state/rex-team-$1"' sh "$2" >/dev/null 2>&1 || true
+}
+
+# Create directories $2... on the host, each written as a path under its home (~/...),
+# using a throwaway window in session $1.
+remote_mkdirs() {
+  local session=$1 code=0 d
+  shift
+  local rel=()
+  for d in "$@"; do rel+=("${d#"~/"}"); done
+  # shellcheck disable=SC2016  # $HOME and $@ are for the host's shell to expand
+  rx run -s "$session" --label mkdir --focus=false --wait --json -- \
+    sh -c 'cd "$HOME" && mkdir -p -- "$@"' sh "${rel[@]}" >/dev/null || code=$?
+  [ "$code" = 0 ] || die "could not create the team's workspace on host '$HOST' (exit $code)"
 }
 
 # Confirm on the host that directory $2 and program $3 exist, using a throwaway window
@@ -264,6 +314,15 @@ cmd_up() {
   fi
   valid_name "$name" || die "bad team name '$name' (use letters, digits, . _ -)"
 
+  if [ "${TEAM_WORKSPACE:-0}" = 1 ]; then
+    if [ -n "$HOST" ]; then
+      # shellcheck disable=SC2088  # the ~ is the host's home: see qdir and pane_dir
+      WORKSPACE="~/.local/share/rex-team-$name"
+    else
+      WORKSPACE="$WORKSPACE_ROOT/$name"
+    fi
+  fi
+
   # A class that takes many repos builds its roles and layout from them.
   if declare -F team_layout >/dev/null; then team_layout; fi
 
@@ -326,9 +385,21 @@ cmd_up() {
   UP_STATE="$state"
   trap up_cleanup EXIT
 
+  # The workspace and every role directory inside it. A failed start leaves them: an
+  # earlier team of this name may have left work there.
+  local ws_dirs=() d
+  if [ -n "$WORKSPACE" ]; then
+    ws_dirs=("$WORKSPACE")
+    for role in "${TEAM_ROLES[@]}"; do
+      d="$(role_dir "$role")"
+      if in_workspace "$d"; then ws_dirs+=("$d"); fi
+    done
+    [ -n "$HOST" ] || mkdir -p -- "${ws_dirs[@]}"
+  fi
+
   # Session and first pane.
   local created session first
-  created="$(rx new "$name" -c "$first_dir" --window Team --json)"
+  created="$(rx new "$name" -c "$(pane_dir "$first_dir")" --window Team --json)"
   session="$(jq -er '.session_id' <<<"$created")"
   UP_SESSION="$session"
   first="$(jq -er '.initial_windows[0].block_ids[0]' <<<"$created")"
@@ -337,6 +408,7 @@ cmd_up() {
     for i in "${!REPOS[@]}"; do
       remote_check "$session" "${REPOS[$i]}" "${AGENT_CMD%% *}"
     done
+    [ -z "$WORKSPACE" ] || remote_mkdirs "$session" "${ws_dirs[@]}"
   fi
   # Block commands take -s as well as the block: a block ID alone doesn't say which
   # session to look in.
@@ -351,7 +423,7 @@ cmd_up() {
     [ -n "$ratio" ] && [ -z "$extra" ] || die "team.sh: bad placement '$line' (want: role anchor direction ratio)"
     anchor_id="$(pane_of "$anchor")"
     [ -n "$anchor_id" ] || die "team.sh: '$role' is placed beside '$anchor', which isn't created before it"
-    out="$(rx split -s "$session" -b "$anchor_id" --split="$dir" --ratio "$ratio" -c "$(role_dir "$role")" \
+    out="$(rx split -s "$session" -b "$anchor_id" --split="$dir" --ratio "$ratio" -c "$(pane_dir "$(role_dir "$role")")" \
       --label "$role" --focus=false --json)"
     id="$(jq -er '.block_ids[0]' <<<"$out")"
     PANES="$PANES"$'\n'"$role=$id"
@@ -361,7 +433,7 @@ cmd_up() {
   done
 
   # Write each role's prompt.
-  local roster adds d
+  local roster adds
   roster=""
   for r in "${TEAM_ROLES[@]}"; do
     if [ "$multidir" = 1 ]; then
@@ -381,8 +453,11 @@ cmd_up() {
       else
         printf 'The shared working directory is `%s`.\n' "$(role_dir "$role")"
       fi
+      if [ -n "$WORKSPACE" ]; then
+        printf '\nThe team workspace is `%s`. It outlives the team: `rex-team down` leaves it.\n' "$WORKSPACE"
+      fi
       if [ -n "$adds" ]; then
-        printf '\nYou can also read these directories:\n\n'
+        printf '\nYou also have access to these directories:\n\n'
         while IFS= read -r d; do
           [ -z "$d" ] || printf -- '- `%s`\n' "$d"
         done <<<"$adds"
@@ -462,7 +537,7 @@ cmd_up() {
     adds="$(role_add_dirs "$role")"
     if [ -n "$adds" ]; then
       while IFS= read -r d; do
-        [ -z "$d" ] || cmd="$cmd --add-dir $(q "$d")"
+        [ -z "$d" ] || cmd="$cmd --add-dir $(qdir "$d")"
       done <<<"$adds"
     fi
     if uses_plugin "$role"; then
@@ -487,6 +562,10 @@ cmd_up() {
       # shellcheck disable=SC2016  # $1 and $@ are for sh -c to expand
       cmd='sh -c '"'"'f=$1; shift; while :; do "$@"; [ -e "$f" ] || break; rm -f "$f"; done'"'"' sh '"$flag $cmd"
     fi
+    # A role whose directory the pane couldn't start in (one under ~/ on a host) changes
+    # to it first. This goes outside the respawn loop, which runs a command, not a shell.
+    d="$(role_dir "$role")"
+    [ "$(pane_dir "$d")" = "$d" ] || cmd="cd $(qdir "$d") && $cmd"
     id="$(pane_of "$role")"
     rx send -s "$session" -b "$id" "$cmd"
     rx send-key -s "$session" -b "$id" enter
@@ -498,6 +577,7 @@ cmd_up() {
   for i in "${!REPOS[@]}"; do
     echo "  repo:      ${REPOS[$i]}"
   done
+  [ -z "$WORKSPACE" ] || echo "  workspace: $WORKSPACE${HOST:+ (on $HOST)}"
   echo "  sessions:  $(printf '%s ' "${TEAM_ROLES[@]/#/$name-}")"
   [ -z "$scratch" ] || echo "  scratchpad: $scratch${HOST:+ (on $HOST)}"
   echo "  talk to '$name-${TEAM_ROLES[0]}' (top-left pane); stop with: rex-team down ${HOST:+-S $HOST }$name"
@@ -518,6 +598,7 @@ cmd_down() {
   else
     rm -rf "${STATE_ROOT:?}/$name"
     rmdir "$STATE_ROOT" 2>/dev/null || true
+    [ ! -d "$WORKSPACE_ROOT/$name" ] || echo "Kept the team's workspace: $WORKSPACE_ROOT/$name"
   fi
   if [ -n "$id" ]; then
     rx kill "$id"
