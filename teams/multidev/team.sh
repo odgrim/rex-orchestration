@@ -96,3 +96,26 @@ team_role_prompt() {
     *) printf 'implementor.md\n' ;;
   esac
 }
+
+# Run every session in ultracode mode. teams/ultracode.md, which says how to work that
+# way, is then added to every prompt.
+TEAM_ULTRACODE=yes
+
+# The first prompt each session starts with. make-more9s runs only when a person or a
+# launch command gives it, never from a teammate's message, so it goes here. It needs the
+# more9s plugin. Any role but master, tester and reviewer is a repo's implementor.
+team_role_start() {
+  local how
+  case "$1" in
+    master) how="use your teammates to build and check, and subagents to research, plan and check" ;;
+    tester) how="use subagents to check and to write tests" ;;
+    reviewer) how="use subagents to review" ;;
+    *) how="use subagents to implement" ;;
+  esac
+  printf '/more9s:make-more9s %s, do no work yourself. ' "$how"
+  if [ "$1" = master ]; then
+    printf 'This is how to work, not a task: the user gives you that next.\n'
+  else
+    printf 'This is how to work, not a task: wait for master to send one.\n'
+  fi
+}

@@ -35,9 +35,9 @@ To run it from anywhere, link it onto your `PATH`: `ln -s "$PWD/bin/rex-team" ~/
 | Role | Does |
 |---|---|
 | master | Plans, delegates, checks the tree, reports to you. Doesn't edit files. |
-| implementor | Writes production code, giving each task to a fresh subagent. master restarts its session before each new piece. When it judges a task has more than one reasonable design, it runs the `rex-team:arena` skill (see [Skills](#skills)). The only one that edits non-test source. |
-| tester | The independent check on each `standard` or `high` piece, through a fresh subagent: reviews the diff, runs the change, adds the missing tests. Doesn't touch production code. |
-| reviewer | Read-only second review of `high` pieces, and of milestones, through a fresh subagent on Sonnet (Opus for risky changes). Reports blocking issues and nits. |
+| implementor | Writes production code, giving each task to fresh subagents. master restarts its session before each new piece. When it judges a task has more than one reasonable design, it runs the `rex-team:arena` skill (see [Skills](#skills)). The only one that edits non-test source. |
+| tester | The independent check on each `standard` or `high` piece, through fresh subagents: reviews the diff, runs the change, adds the missing tests. Doesn't touch production code. |
+| reviewer | Read-only second review of `high` pieces, and of milestones, through fresh subagents on Sonnet (Opus for risky changes). Reports blocking issues and nits. |
 
 Workers report to master, not to each other, unless master says otherwise.
 All four share **one working tree**, so the role rules are what keep them from
@@ -97,7 +97,7 @@ debugger session, stacked down the right side in the order you list them.
 |---|---|
 | master | Pins down the symptom and versions, asks each debugger about its repo, reports to you. Doesn't edit files. |
 | one debugger per repo | Researches its own repo at the ref you actually run. The role is named after the repo's directory. |
-| verifier | Re-checks each finding against the source as it arrives, before anyone builds on it, through a fresh subagent: confirmed, refuted or unverified. |
+| verifier | Re-checks each finding against the source as it arrives, before anyone builds on it, through fresh subagents: confirmed, refuted or unverified. |
 
 The whole team is read-only. Nobody edits, commits or switches branches, and nobody
 runs anything that changes real infrastructure. Read-only calls against a real account
@@ -169,7 +169,7 @@ devteam or multidev to turn into production code.
 | master | Opus | Design lead. Writes the brief (users, tasks, measures, compatibility constraints), chooses among the designs, takes product decisions to you, writes the handoff. Doesn't edit the repos. |
 | designer | Fable | Brings 2 or 3 options with their tradeoffs, shown as CLI transcripts, before-and-after config or API calls, or HTML mockups. Then writes the spec. Doesn't edit the repos. |
 | writer | Opus | Names, help text, error messages and docs: a terminology list and a copy deck the prototypers apply verbatim. In the repos it edits documentation only. |
-| researcher | Opus | Tests the product from the outside. It never reads the source, the design or the copy. It sends tasks to participants (fresh Sonnet subagents that have never seen the product), reviews usability and accessibility itself, and reports findings by severity. |
+| researcher | Opus | Tests the product from the outside. It never reads the source, the design or the copy. It sends tasks to participants (fresh Sonnet subagents that have never seen the product), has other fresh subagents review usability and accessibility, and reports findings by severity. |
 | one prototyper per repo | Sonnet | Builds the chosen design on the prototype branch through subagents, takes shortcuts where users won't see them and lists each one, has a fresh subagent check the build against the spec and copy, and commits when master says. The role is named after the repo's directory. |
 
 The models follow what leaves the team as is. The design, the copy and the findings
@@ -203,6 +203,29 @@ For `rex-team up devteam ~/dev/foo`:
 `ListAgents` in any Claude session on the machine shows these names, and
 `SendMessage` addresses them.
 
+## Ultracode
+
+Every class here runs its sessions in Claude Code's ultracode mode (`TEAM_ULTRACODE=yes`),
+so a session answers each substantive task with a workflow of subagents. No session does
+hands-on work: subagents research, build and check, and the session briefs them and
+decides. `teams/ultracode.md` says how, and `up` adds it to every prompt.
+
+`up` also opens each session with a slash command that sets how it works, such as this one
+for an implementor:
+
+```
+/more9s:make-more9s use subagents to implement, do no work yourself.
+```
+
+That skill runs only when a person or a launch command gives it, so master can't pass it on
+in a message. It needs the [more9s](https://github.com/odgrim/more9s) plugin on the machine
+the team runs on. uxteam's researcher gets no opening command, because it must stay blind to
+the product.
+
+Expect a team to use many more tokens this way. `rex-team tokens` shows how many. To turn
+it off for a class, remove `TEAM_ULTRACODE` and `team_role_start` from its `team.sh`. For
+one running session, type `/effort ultracode off`.
+
 ## What a team cost
 
 ```sh
@@ -227,11 +250,12 @@ counts everything: each session, its subagents and its compactions. It needs `py
 ## What each session is told
 
 `up` writes one prompt per role to `${XDG_STATE_HOME:-~/.local/state}/rex-team/<name>/<role>.md`
-and starts Claude with `--append-system-prompt-file` pointing at it. A prompt has three parts:
+and starts Claude with `--append-system-prompt-file` pointing at it. A prompt has these parts:
 
 1. A header generated at launch: the session's own name, the repo, the team's scratchpad and workspace if the class has them, and every teammate's session name.
 2. `teams/<class>/team-protocol.md`: how the team works and how to use `SendMessage` and `ListAgents`.
-3. `teams/<class>/<role>.md`: what this role does and doesn't do.
+3. `teams/ultracode.md`, if the class runs in ultracode: how to work through subagents.
+4. `teams/<class>/<role>.md`: what this role does and doesn't do.
 
 Open the generated file to see exactly what a session was told. `down` deletes the directory.
 
@@ -271,6 +295,10 @@ To start a role on a particular model, add a `"role model"` line to `TEAM_MODELS
 `team.sh` (passed as `claude --model`). Roles not listed use your default model. A class
 whose roles depend on its repos can fill `TEAM_MODELS` in `team_layout`, as uxteam does.
 
+To run a class in [ultracode](#ultracode), set `TEAM_ULTRACODE=yes` in `team.sh`. To open
+sessions with a first prompt, define `team_role_start`, which prints the prompt for the role
+it is given, or nothing. It can be a slash command. A restarted session gets it again.
+
 To let the first role restart a role's session, list the role in `TEAM_RESPAWN_ROLES` in
 `team.sh`. `up` then writes `<state dir>/respawn` and names it in the first role's prompt.
 
@@ -281,7 +309,8 @@ To give the team a shared scratchpad at `<first repo>/.rex-team/<name>/`, set
 To load shared files into sessions when they start and after a compaction, list them in
 `TEAM_RELOAD` as `"file role..."` lines (no roles means every role). Files are relative to
 the scratchpad, or to the workspace if the class has no scratchpad. `up` writes the hooks
-to `<state dir>/<role>.settings.json` and passes it with `claude --settings`. Claude Code
+to `<state dir>/<role>.settings.json`, with the ultracode setting if the class has it, and
+passes it with `claude --settings`. Claude Code
 cuts a hook's output off at 10,000 characters, so keep these files short.
 
 A class that sets `TEAM_WORKSPACE=1` gets a directory the whole team shares and that

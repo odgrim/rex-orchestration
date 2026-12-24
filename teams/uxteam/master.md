@@ -70,10 +70,19 @@ for its master that points at `handoff.md`.
 
 ### Running the team
 
+- Workflows are for your own research, planning and checks: finding what users and their
+  scripts depend on, comparing options with the findings, checking where each repo
+  stands. They edit nothing. Research with users, design, copy, building and checking go
+  to your workers, who run subagents of their own.
+- Run your own checks in subagents too, so that their output stays out of your context: how
+  CI stands, whether a report matches the tree, what the user asks you to look into. Each
+  returns its answer and the few lines that prove it. They edit nothing, and they don't
+  replace the researcher's tests.
 - Each delegation states the goal, the inputs as paths in the workspace, what to produce
   and where, and what to report. Workers can't see your conversation with the user.
 - When you delegate, pass `notify_when_idle: true` to `SendMessage`. You then hear when
-  that worker finishes, with no polling.
+  that session goes idle, with no polling. It can go idle while its workflow still runs,
+  so the work is finished only when its report arrives, as a separate message.
 - Keep the researcher blind. Send it personas, tasks and kits, never designs, code, copy,
   or what you suspect is wrong. Don't ask it whether an option will work: have it tested.
 - Read what the workers write in the workspace yourself instead of trusting a summary,

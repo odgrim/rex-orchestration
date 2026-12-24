@@ -201,19 +201,37 @@ reload_files() {
   done
 }
 
-# Claude settings, as JSON, with one SessionStart hook for each file path on stdin. Claude
-# runs these hooks when a session starts or resumes, and after /clear or a compaction, and
-# puts what they print in its context. Each hook's output has its own size limit, so a
-# long file can't crowd out another.
-reload_settings() {
+# Claude settings, as JSON: ultracode if the class asks for it, and one SessionStart hook
+# for each file path on stdin, if there are any. Claude runs these hooks when a session
+# starts or resumes, and after /clear or a compaction, and puts what they print in its
+# context. Each hook's output has its own size limit, so a long file can't crowd out
+# another.
+role_settings() {
   local f cmds=()
   while IFS= read -r f; do
+    [ -n "$f" ] || continue
     # shellcheck disable=SC2016  # $f is for the hook's shell to expand
     cmds+=("f=$(qdir "$f")"'; [ ! -s "$f" ] || { printf "The team file %s, as it is now:\n\n" "$f"; cat "$f"; }')
   done
-  jq -n '{hooks: {SessionStart: [{hooks: [$ARGS.positional[] | {type: "command", command: .}]}]}}' \
-    --args "${cmds[@]}"
+  jq -n --argjson ultracode "$(if ultracode; then echo true; else echo false; fi)" '
+    (if $ultracode then {ultracode: true} else {} end)
+    + (if ($ARGS.positional | length) > 0
+       then {hooks: {SessionStart: [{hooks: [$ARGS.positional[] | {type: "command", command: .}]}]}}
+       else {} end)' \
+    --args ${cmds[@]+"${cmds[@]}"}
 }
+
+# The first prompt role $1's session is started with, from its class's team_role_start, or
+# nothing. It can be a slash command, which a teammate's message can't run.
+role_start() {
+  if declare -F team_role_start >/dev/null; then team_role_start "$1"; fi
+}
+
+# Whether the class runs its sessions in Claude's ultracode mode (TEAM_ULTRACODE=yes).
+ultracode() { [ "${TEAM_ULTRACODE:-no}" = yes ]; }
+
+# Whether role $1's session gets a settings file.
+has_settings() { ultracode || [ -n "$(reload_files "$1")" ]; }
 
 # Whether role $1's pane restarts its session when asked: its class lists it in
 # TEAM_RESPAWN_ROLES.
@@ -364,6 +382,7 @@ cmd_up() {
   local role r dup
   [ "${#TEAM_ROLES[@]}" -ge 1 ] || die "$tdir/team.sh defines no TEAM_ROLES"
   [ -f "$tdir/team-protocol.md" ] || die "missing $tdir/team-protocol.md"
+  ! ultracode || [ -f "$ROOT/teams/ultracode.md" ] || die "missing $ROOT/teams/ultracode.md"
   for role in "${TEAM_ROLES[@]}"; do
     valid_name "$role" || die "bad role name '$role' in $tdir/team.sh"
     [ -f "$tdir/$(role_prompt "$role")" ] || die "missing prompt $tdir/$(role_prompt "$role")"
@@ -474,7 +493,7 @@ cmd_up() {
   done
 
   # Write each role's prompt.
-  local roster adds reloads
+  local roster adds
   roster=""
   for r in "${TEAM_ROLES[@]}"; do
     if [ "$multidir" = 1 ]; then
@@ -513,10 +532,15 @@ cmd_up() {
       printf '\nThe team, by session name:\n\n%s\n' "$roster"
       cat "$tdir/team-protocol.md"
       printf '\n'
+      if ultracode; then
+        cat "$ROOT/teams/ultracode.md"
+        printf '\n'
+      fi
       cat "$tdir/$(role_prompt "$role")"
     } >"$state/$role.md"
-    reloads="$(reload_files "$role")"
-    [ -z "$reloads" ] || reload_settings <<<"$reloads" >"$state/$role.settings.json"
+    if has_settings "$role"; then
+      role_settings <<<"$(reload_files "$role")" >"$state/$role.settings.json"
+    fi
   done
 
   # The respawn command: it marks the role's pane to restart, then has its session /exit.
@@ -565,7 +589,7 @@ cmd_up() {
 
   # Start each session. The panes are plain shells, so a session that exits leaves a
   # shell behind and can be started again.
-  local pfile cmd m flag
+  local pfile cmd m flag start
   for role in "${TEAM_ROLES[@]}"; do
     if [ -n "$HOST" ]; then
       # name and role are valid_name-checked, so they are safe inside the double quotes.
@@ -591,7 +615,7 @@ cmd_up() {
         cmd="$cmd --plugin-dir $(q "$state/plugin")"
       fi
     fi
-    if [ -n "$(reload_files "$role")" ]; then
+    if has_settings "$role"; then
       if [ -n "$HOST" ]; then
         # shellcheck disable=SC2016  # $HOME must stay literal: the host's shell expands it
         cmd="$cmd --settings "'"$HOME/.local/state/rex-team-'"$name/$role"'.settings.json"'
@@ -600,6 +624,8 @@ cmd_up() {
       fi
     fi
     cmd="$cmd --append-system-prompt-file $pfile"
+    start="$(role_start "$role")"
+    [ -z "$start" ] || cmd="$cmd $(q "$start")"
     if respawns "$role"; then
       # Run the session in a loop that starts it again only when the respawn command left
       # a mark, so quitting it by hand still leaves a shell. sh -c keeps the loop working

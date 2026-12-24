@@ -71,6 +71,31 @@ team_layout() {
   for i in "${!REPOS[@]}"; do TEAM_RELOAD[0]+=" $(repo_role "${REPOS[$i]}")"; done
 }
 
+# Run every session in ultracode mode. teams/ultracode.md, which says how to work that
+# way, is then added to every prompt.
+TEAM_ULTRACODE=yes
+
+# The first prompt each session starts with. make-more9s runs only when a person or a
+# launch command gives it, never from a teammate's message, so it goes here. It needs the
+# more9s plugin. The researcher gets none: make-more9s pushes a session to look things up,
+# and the researcher must stay blind to the product.
+team_role_start() {
+  local how
+  case "$1" in
+    master) how="use your teammates to test, design, write and build, and subagents to research, plan and check" ;;
+    designer) how="use subagents to research and to draft options" ;;
+    writer) how="use subagents to research and to draft" ;;
+    researcher) return 0 ;;
+    *) how="use subagents to build and check the prototype" ;;
+  esac
+  printf '/more9s:make-more9s %s, do no work yourself. ' "$how"
+  if [ "$1" = master ]; then
+    printf 'This is how to work, not a task: the user gives you that next.\n'
+  else
+    printf 'This is how to work, not a task: wait for master to send one.\n'
+  fi
+}
+
 # master, designer and writer start in the first repo. The researcher starts in the
 # workspace, outside every repo. Each prototyper works in its own repo.
 team_role_dir() {

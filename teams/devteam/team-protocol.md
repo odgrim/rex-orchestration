@@ -50,7 +50,7 @@ asks for it in the task file.
 
 | Tier | When | Checks |
 |---|---|---|
-| `docs` | Every change is prose read only by people: a README, docs, a guide, a changelog, or comments in a code file. See below for what doesn't count. | None. Master reads the diff. **No tester, no reviewer, no new tests, no test runs.** |
+| `docs` | Every change is prose read only by people: a README, docs, a guide, a changelog, or comments in a code file. See below for what doesn't count. | None. A subagent of master's reads the diff. **No tester, no reviewer, no new tests, no test runs.** |
 | `low` | Small and local, covered by existing tests, no change to an interface, data, config, build, dependency or security. | Implementor runs the full relevant test suite. Covered by the next milestone review. |
 | `standard` | Anything that isn't `low` or `high`. The default when unsure. | Tester reviews the diff, runs the change and adds the missing tests. Reviewer sees it only at the next milestone. |
 | `high` | Touches a public interface, data or schema, auth or security, concurrency, error handling across layers, build, CI or dependencies, removes behavior, is hard to undo, or the user asked for review. | The same as `standard`, then reviewer reviews this piece on its own. |
