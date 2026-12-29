@@ -137,6 +137,7 @@ class Types(Case):
         text = b.types_text(["reader", "verifier"])
         self.assertIn("| `rex-team:reader` | one question", text)
         self.assertIn("5 `claims`", text)
+        self.assertIn("Every brief must have `type` and `piece`", text)
         self.assertNotIn("writer", text)
         self.assertNotIn("`persona`", text)
 

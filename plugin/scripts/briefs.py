@@ -425,7 +425,7 @@ def hook_stop(call, dir_):
 
 def types_text(kinds):
     """What each type takes on, as Markdown for the prompt of a session that may start them."""
-    lines = ["| Type | One takes on | Its brief must have | It may have | Limits | Turns | Model |", "|---|---|---|---|---|---|---|"]
+    lines = ["| Type | One takes on | Its brief must also have | It may have | Limits | Turns | Model |", "|---|---|---|---|---|---|---|"]
     code = lambda names: ", ".join(f"`{n}`" for n in names)
     for name in kinds:
         k = KINDS[name]
@@ -435,7 +435,9 @@ def types_text(kinds):
         model = setting(name, "model")
         model = "the arena's choice" if name == "candidate" else "yours" if model == "inherit" else model.capitalize()
         lines.append(f"| `{PREFIX}{name}` | {k.takes} | {code(k.must)} | {code(k.may)} | {', '.join(limits)} | {turn_limit(name)} | {model} |")
-    lines += ["", "What the keys hold. Those marked with * are lists:", ""]
+    lines += ["", "**Every brief must have `type` and `piece`,** besides the keys in the table.", ""]
+    lines += ["What the keys hold. Those marked with * are lists:", ""]
+    lines += ["- `type`: the type's name, without `rex-team:`", "- `piece`: the task's id, or a short name for the job"]
     used = {key for name in kinds for key in KINDS[name].must + KINDS[name].may}
     lines += [f"- `{key}`{'*' if key in LISTS else ''}: {text}" for key, text in MEANING.items() if key in used]
     return "\n".join(lines)
