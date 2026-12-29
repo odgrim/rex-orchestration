@@ -257,9 +257,11 @@ detail. The teams here keep each job small:
 | `expert` | one kind of review of the product from outside | | 60 | uxteam's researcher |
 | `candidate` | a whole piece, in an arena | | 100 | implementors |
 
-Except for the writer, the files a brief names can come to 100k tokens. The turn limits of
-`reader`, `writer` and `checker` come from 700 subagents of past teams, and `participant`'s
-from 68 study sessions. The rest are guesses to tune.
+The types not marked "On Sonnet" run on their session's model unless the session picks
+another, such as Sonnet for simple edits. Except for the writer, the files a brief names can
+come to 100k tokens. The turn limits of `reader`, `writer` and `checker` come from 700
+subagents of past teams, and `participant`'s from 68 study sessions. The rest are guesses to
+tune.
 
 - **To change a limit,** edit `KINDS` in `plugin/scripts/briefs.py`, or `maxTurns` in
   `plugin/agents/<type>.md` along with the number in its text. `up` writes the new limits into

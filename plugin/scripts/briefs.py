@@ -53,7 +53,7 @@ class Kind(NamedTuple):
 
 KINDS = {
     "reader": Kind("one question, or one test run or build", ("question",), ("items", "read"), {"items": 25}),
-    # A writer compacts at 150,000 tokens and starts with about 45,000, so it gets less to read.
+    # A writer compacts at about 165,000 tokens and starts with about 45,000, so it gets less to read.
     "writer": Kind("one part of a change", ("part", "criteria", "edit"), ("read",), {"criteria": 3, "edit": 5}, 60_000),
     "checker": Kind("one part's diff, or how the parts fit together", ("part", "diff"), ("criteria", "read"), {"criteria": 3}),
     "verifier": Kind("findings somebody else made, to confirm or refute", ("claims",), ("ref", "read"), {"claims": 5}),

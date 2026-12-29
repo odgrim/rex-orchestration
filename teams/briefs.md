@@ -14,8 +14,11 @@ use more of them. The table at the end of this section says what each type can t
   **you get no report**. Size a job to finish well inside its turns.
 - **Files.** The files a brief names, together, have a limit in tokens, at about 4 bytes a
   token. A subagent starts with about 45,000 tokens already in its context.
+- **Items.** Put items that rest on the same source files in the same brief, so that fewer
+  subagents read those files. The limits still hold.
 - **Model.** The one in the table is the default. For a judgement that model may get wrong,
-  pass another with `model`.
+  pass another with `model`. Pass `sonnet` for a writer whose brief leaves nothing to decide,
+  such as deleting listed tests, renaming or moving code. Its work is checked like any other.
 
 **The file.** Name it `<piece>-<number>-<type>.md`, such as `T14-3-reader.md`, where the piece
 is the task's id or a short name for the job. Start it with the keys its type needs and no
@@ -48,7 +51,8 @@ Whatever the files above don't say.
 **Starting them.** One: the Agent tool, with its type and exactly the prompt
 `Read <full path> and do it.` Several at once: the Workflow tool, with name
 `rex-team:run-briefs` and args `{"briefs": ["<full path>", ...]}`, plus `"model"` to run them
-all on another model. It returns each brief's report. No other workflow runs in this session.
+all on another model, so give those a call of their own. It returns each brief's report. No
+other workflow runs in this session.
 
 - Subagents that edit at the same time can't share a file under `edit`.
 - To read web pages, use the `web-fetch` type. It needs no brief.
