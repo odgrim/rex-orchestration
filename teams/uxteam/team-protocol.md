@@ -28,9 +28,10 @@ research/     researcher: study plans, participant sessions, findings
 design/       designer: options, mockups, the spec
 copy/         writer: terminology, the copy deck
 handoff.md    master: what the dev team gets
+briefs/       every role: the jobs it gives its subagents, in briefs/<role>/
 ```
 
-Write only your own part. Everyone but the researcher may read all of it. Refer to files
+The researcher's briefs are in `research/briefs/` instead. Write only your own part. Everyone but the researcher may read all of it. Refer to files
 by their path rather than pasting them into messages.
 
 `brief.md` is loaded into every session but the researcher's when it starts and after a

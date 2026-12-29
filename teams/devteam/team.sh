@@ -24,10 +24,18 @@ TEAM_PLACE=(
   "reviewer    implementor below 50"
 )
 
-# Roles that load this repo's plugin/ (its skills, such as rex-team:arena).
-TEAM_PLUGIN_ROLES=(implementor)
+# The types of subagent each role may start ("role type..." lines). A role starts them only
+# from brief files, and a hook in plugin/ refuses a job that is too big or a type that isn't
+# listed. The limits are in plugin/scripts/briefs.py and plugin/agents/, and `up` adds them to
+# the role's prompt. These roles also load the rest of plugin/, such as rex-team:arena.
+TEAM_BRIEF_ROLES=(
+  "master reader checker"
+  "implementor reader writer checker candidate"
+  "tester reader checker writer verifier"
+  "reviewer reader checker verifier"
+)
 
-# A shared scratchpad for plans, rules, task files, reports and the progress log, at
+# A shared scratchpad for plans, rules, task files, reports, briefs and the progress log, at
 # <repo>/.rex-team/<team name>/ and ignored by git. See team-protocol.md.
 TEAM_SCRATCHPAD=yes
 

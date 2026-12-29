@@ -44,7 +44,15 @@ team_layout() {
   n=${#right[@]}
   TEAM_ROLES=(master "${right[@]}")
   TEAM_PLACE=()
-  TEAM_PLUGIN_ROLES=()
+  # The types of subagent each role may start ("role type..." lines), from brief files that a
+  # hook in plugin/ checks. See teams/devteam/team.sh.
+  TEAM_BRIEF_ROLES=(
+    "master reader checker"
+    "designer reader drafter checker"
+    "writer reader drafter writer checker"
+    "researcher participant expert reader verifier"
+  )
+  for i in "${!REPOS[@]}"; do TEAM_BRIEF_ROLES+=("$(repo_role "${REPOS[$i]}") reader writer checker"); done
   for i in "${!right[@]}"; do
     role=${right[$i]}
     if [ "$i" -eq 0 ]; then
@@ -116,6 +124,15 @@ team_role_dir() {
       return 0
     fi
   done
+}
+
+# The researcher's briefs stay in its own directory, since it reads nothing else in the
+# workspace.
+team_role_files() {
+  case "$1" in
+    researcher) printf '%s\n' "$WORKSPACE/research" ;;
+    *) printf '%s\n' "$WORKSPACE" ;;
+  esac
 }
 
 # Everyone but the researcher reaches the workspace. master, designer and writer also

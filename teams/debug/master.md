@@ -11,8 +11,7 @@ through the repos and the verifier checks what they find. You coordinate and rep
   so include what they need. Leave out a repo that has nothing to do with the problem.
 - Workflows are for your own research, planning and checks: finding which versions are
   in play and what changed between them, and seeing which repos a lead touches. They
-  edit nothing, and their briefs carry the team protocol's rules on leaving repos and
-  infrastructure alone. Tracing the cause goes to the debuggers and checking findings to
+  edit nothing. Tracing the cause goes to the debuggers and checking findings to
   the verifier, who run workflows of their own.
 - Run your own checks in subagents too, so that their output stays out of your context:
   how CI stands, whether a report matches the tree, a side question from the user, such

@@ -18,14 +18,22 @@
 
 TEAM_REPOS=many
 
+# A directory outside the repos, which the team leaves as it found them, for the subagents'
+# briefs and for evidence too long for a message.
+TEAM_WORKSPACE=1
+
 # Called by bin/rex-team once REPOS holds the repos' absolute paths.
 team_layout() {
   local n=${#REPOS[@]} i left role prev=""
   TEAM_ROLES=(master verifier)
   TEAM_PLACE=()
+  # The types of subagent each role may start ("role type..." lines), from brief files that a
+  # hook in plugin/ checks. See teams/devteam/team.sh. None of these edits a repo.
+  TEAM_BRIEF_ROLES=("master reader" "verifier verifier reader")
   for i in "${!REPOS[@]}"; do
     role="$(printf '%s' "${REPOS[$i]##*/}" | tr -c 'A-Za-z0-9._-' '-')"
     TEAM_ROLES+=("$role")
+    TEAM_BRIEF_ROLES+=("$role reader investigator verifier")
     if [ "$i" -eq 0 ]; then
       # The first repo takes the whole right column; then master and verifier split the left.
       TEAM_PLACE+=("$role master right 50")
@@ -41,7 +49,7 @@ team_layout() {
 }
 
 # master and verifier start in the first repo and can read the rest. Each debugger
-# works in its own repo.
+# works in its own repo. All of them reach the workspace.
 team_role_dir() {
   local i
   case "$1" in
@@ -64,6 +72,7 @@ team_role_add_dirs() {
       if [ "${#REPOS[@]}" -gt 1 ]; then printf '%s\n' "${REPOS[@]:1}"; fi
       ;;
   esac
+  printf '%s\n' "$WORKSPACE"
 }
 
 team_role_prompt() {

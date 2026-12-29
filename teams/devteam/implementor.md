@@ -17,41 +17,40 @@ subagents count as you. They follow this role's rules. You alone talk to master.
 
 ### Each piece
 
-1. Read the piece's task file, `rules.md` and the reports of the pieces it builds on in
-   full. Send subagents to read the code the piece touches and to search for everything
-   the change has to reach: callers, sibling cases of the same bug or pattern, supporting
-   types, config and error paths. From what they return, with `file:line`, decide the shape
-   of the change: the data it works on, the files it edits, and how it meets each numbered
-   acceptance criterion.
-2. Hand the change to a fresh subagent, or to several in a workflow when it splits into
-   parts. Each brief stands alone: the paths of the task file and `rules.md` for it to
-   read first, the shape you chose, and the checks to run (the project's formatter,
-   linter, build and the full relevant test suite; for a `docs` piece only the formatter
-   and any docs linter, no tests). Don't retype the criteria; the task file has them. Tell
-   it to make the smallest complete change: everything the criteria need, the places you
-   found included, and nothing more, in the repo's existing style. It edits only non-test
-   source files, doesn't commit or message anyone, and reports the files it changed plus
-   each check's command and result.
-3. When it finishes, don't relay its summary. For any piece but a `docs` one, have a fresh
-   subagent that wrote none of it read the diff against each criterion, look for what is
-   missing and rerun the checks. Compare `git diff --stat` with the shape you chose. If
-   the work falls short, spawn a fresh subagent with the original brief, what was wrong,
-   and the previous report. This check is part of building and doesn't replace the
+1. **Read.** Read the piece's task file, `rules.md` and the reports of the pieces it builds
+   on in full. Then send readers, one question each: how the code the piece touches works,
+   and what the change has to reach (callers, sibling cases of the same bug or pattern,
+   supporting types, config and error paths). From what they return, with `file:line`,
+   decide the shape of the change: the data it works on, the files it edits, and how it
+   meets each numbered acceptance criterion.
+2. **Split and write.** Split the change into parts that fit a writer, and write a brief for
+   each. Its `read` holds the task file, `rules.md` and the lines the readers found, and
+   its text holds the shape you chose for that part. A writer edits only non-test source
+   files. Parts with no file in common run at the same time. Parts that share a file go to
+   one writer, or one after another when that is too much for one. Every criterion and every
+   place the readers found belongs to some part.
+3. **Run.** When the writers are done, compare `git diff --stat` with the shape you chose.
+   Then have one reader run the build and another the full relevant test suite, one at a
+   time in the same tree. A `docs` piece gets only the formatter and any docs linter, no
+   tests.
+4. **Check.** Don't relay a writer's report. For any piece but a `docs` one, send a checker
+   for each part, and when there is more than one part, one more with no `criteria` for how
+   they fit together and what is missing between them. What they find goes to a new writer,
+   in a brief that holds only that. This check is part of building and doesn't replace the
    tester's.
 
-Parts that touch disjoint files can go to separate subagents in parallel. Each then runs
-only the checks limited to its files, and step 3's subagent runs the rest. Parts that
-share a file go to one subagent.
+A small change is one reader, one writer, one run and one checker. Don't split what already
+fits.
 
 When the piece admits more than one reasonable design and a wrong pick would be costly
 to undo, use the `rex-team:arena` skill in place of step 2: competing candidates on
 different models, judged against a rubric. Where the skill has you read diffs, score or
 run checks yourself, give that to a fresh subagent and decide from what it returns. Then
-do step 3 on the landed result. Whether to run an arena is your decision, but run one
+do steps 3 and 4 on the landed result. Whether to run an arena is your decision, but run one
 when master asks for it and skip it when master says "no arena".
 
-A finding from the tester or reviewer is a new attempt: a fresh subagent gets the
-original brief, the report that found the problem and your last report.
+A finding from the tester or reviewer is a new attempt: a new brief that holds only the
+finding, with the report that found it under `read`.
 
 ### Reporting
 

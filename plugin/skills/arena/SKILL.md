@@ -22,6 +22,10 @@ stands alone, since candidates see none of your context: the goal, the files, th
 acceptance criteria, the checks to run, and any rules your role puts on edits, such as
 which files you may touch.
 
+If your prompt has you brief subagents from files, this is one `candidate` brief, which all
+three candidates may use. Its keys are `type`, `piece`, `part` and `read`, with the snapshot
+from step 2 in its text. Otherwise the brief is the text you give each candidate.
+
 Then write a rubric of 3 to 6 criteria you can grade this task on, such as meets the
 acceptance criteria, smallest diff, fits the existing patterns, one owner for each piece
 of state. Candidates never see the rubric.
@@ -41,23 +45,19 @@ rm "$idx"; echo "$snap"
 
 ## 3. Fan out
 
-In one message, spawn three `general-purpose` subagents with `isolation: "worktree"`,
+In one message, spawn three `rex-team:candidate` subagents with `isolation: "worktree"`,
 one each on `model: "fable"`, `"opus"` and `"sonnet"`, labelled A, B and C. If a model
-is unavailable, use another and say so. Each gets the brief plus these instructions:
-
-- First run `git reset --hard <snap>`. Your worktree is fresh, so this discards nothing.
-- A fresh worktree has no installed dependencies or build output. Set them up as the
-  repo documents, or say which checks you couldn't run.
-- Build the change, run the checks, and commit it in your worktree. Never push, and
-  never message anyone.
-- Report your worktree path, your branch, each check with its result, and a short
-  rationale naming the alternatives you considered and why you rejected them.
+is unavailable, use another and say so. Each gets the brief, with `<snap>` in it. The
+candidate type already tells them to start from that commit, set up the worktree, commit
+there, and report their path, branch, checks and rationale. A candidate has 100 turns and
+returns nothing if it runs out, so a task too big for one agent is too big for an arena.
 
 If a candidate produces nothing, continue with the rest and note the dropout.
 
 ## 4. Judge
 
-Spawn one more `general-purpose` subagent, on a model other than your own. Give it the
+Spawn one `rex-team:checker` subagent, on a model other than your own. In a `checker` brief,
+leave out `criteria` and list the files the candidates changed under `diff`. Give it the
 task, the rubric, and each candidate's label and branch, to read with
 `git diff <snap> <branch>`. Don't say which model wrote which. It scores every candidate
 on every criterion, recommends a base, and edits no files.
@@ -78,11 +78,12 @@ designs.
 
 ## 6. Graft
 
-From each losing candidate, take the one or two things worth keeping, if any. A fresh
-subagent lands the result in your working tree. It applies the base with
-`git diff <snap> <base-branch> | git apply`, resolving by hand if the tree has moved
-since the snapshot. Then it ports each graft by hand, so the result reads as one design
-rather than pasted hunks.
+Land the base in your working tree yourself, with
+`git diff <snap> <base-branch> | git apply`. If the tree has moved since the snapshot and it
+doesn't apply, a `rex-team:writer` resolves it by hand.
+
+From each losing candidate, take the one or two things worth keeping, if any. A writer ports
+each graft by hand, so the result reads as one design rather than pasted hunks.
 
 ## 7. Verify and clean up
 

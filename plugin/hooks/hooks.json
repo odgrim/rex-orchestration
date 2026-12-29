@@ -1,0 +1,27 @@
+{
+  "description": "Checks and limits subagent briefs, in sessions that have REX_TEAM_BRIEFS set",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Agent|Task|Workflow|SendMessage",
+        "hooks": [
+          { "type": "command", "command": "[ -z \"$REX_TEAM_BRIEFS\" ] || python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/briefs.py\" gate" }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          { "type": "command", "command": "[ -z \"$REX_TEAM_BRIEFS\" ] || python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/briefs.py\" turns" }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "[ -z \"$REX_TEAM_BRIEFS\" ] || python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/briefs.py\" stop" }
+        ]
+      }
+    ]
+  }
+}

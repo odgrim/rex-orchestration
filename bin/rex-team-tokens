@@ -14,6 +14,12 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+# The checks of subagent briefs know how a subagent's transcript names its brief, and the
+# turn limit of each type.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "plugin" / "scripts"))
+import briefs  # noqa: E402
+
 # List prices in USD per million tokens: input, 5-minute cache write, 1-hour cache write,
 # cache read, output. From https://platform.claude.com/docs/en/about-claude/pricing
 PRICES_AS_OF = "2026-12-21"
@@ -239,6 +245,48 @@ def read_session(path, role, team, pattern):
     return calls, compacted
 
 
+def read_briefs(path, role, in_range):
+    """What each subagent a session started from a brief file took: its turns, the most
+    context it held, its compactions and its cost."""
+    jobs = []
+    for f in sorted((path.with_suffix("") / "subagents").rglob("agent-*.jsonl")):
+        name = briefs.brief_of(f)
+        kind = name and name[: -len(".md")].rsplit("-", 1)[-1]
+        if kind not in briefs.KINDS:
+            continue
+        calls, compactions = {}, 0
+        for rec in records(f, '"usage"', '"compact_boundary"'):
+            compactions += rec.get("subtype") == "compact_boundary"
+            call = call_of(rec)
+            if call:
+                calls[call["id"]] = call
+        calls = list(calls.values())
+        if calls and in_range(calls[0]["ts"]):
+            jobs.append({
+                "brief": name, "role": role, "type": kind, "started": calls[0]["ts"],
+                "turns": len(calls), "limit": briefs.turn_limit(kind),
+                "peak_context_tokens": max(c["context"] for c in calls),
+                "compactions": compactions, "cost": sum(c["cost"] or 0 for c in calls),
+            })
+    return jobs
+
+
+def print_briefs(jobs):
+    rows = []
+    for kind in briefs.KINDS:
+        js = [j for j in jobs if j["type"] == kind]
+        if js:
+            turns = sorted(j["turns"] for j in js)
+            rows.append([kind, len(js), turns[len(turns) // 2], turns[-1], js[0]["limit"],
+                         sum(j["turns"] >= j["limit"] for j in js), human(max(j["peak_context_tokens"] for j in js)),
+                         sum(j["compactions"] > 0 for j in js), f"${sum(j['cost'] for j in js):,.2f}"])
+    table(["type", "jobs", "median turns", "most", "limit", "ran out", "peak context", "compacted", "cost"], rows)
+    jobs = sorted(jobs, key=lambda j: j["turns"] / j["limit"], reverse=True)
+    table(["brief, closest to its limit first", "role", "turns", "limit", "peak context", "compactions", "cost"],
+          [[j["brief"], j["role"], j["turns"], j["limit"], human(j["peak_context_tokens"]), j["compactions"], f"${j['cost']:,.2f}"] for j in jobs])
+    print("Limits are the ones in this checkout, which may have changed since the team ran.")
+
+
 def human(n):
     for size, unit in ((1e9, "B"), (1e6, "M"), (1e3, "k")):
         if n >= size:
@@ -289,6 +337,7 @@ def main():
     ap.add_argument("--since", type=when, metavar="TIME", help="only calls from this local date or time on")
     ap.add_argument("--until", type=when, metavar="TIME", help="only calls before this local date or time")
     ap.add_argument("--ids", default=r"T\d{2,}", metavar="REGEX", help=r"what a piece id looks like (default: T\d{2,})")
+    ap.add_argument("--briefs", action="store_true", help="show what each subagent brief took against its type's turn limit")
     ap.add_argument("--json", action="store_true", help="print JSON instead of tables")
     args = ap.parse_args()
     try:
@@ -322,6 +371,16 @@ def main():
 
     def in_range(ts):
         return (not args.since or ts >= args.since) and (not args.until or ts < args.until)
+
+    if args.briefs:
+        jobs = [j for role, path in teams[args.name] for j in read_briefs(path, role, in_range)]
+        if args.json:
+            print(json.dumps(jobs, indent=2))
+        elif jobs:
+            print_briefs(jobs)
+        else:
+            sys.exit(f"rex-team tokens: team '{args.name}' started no subagent from a brief file in that time")
+        return
 
     seen, calls, sessions, compactions = set(), [], defaultdict(set), defaultdict(int)
     for role, path in sorted(teams[args.name], key=lambda rp: rp[1].stat().st_mtime):

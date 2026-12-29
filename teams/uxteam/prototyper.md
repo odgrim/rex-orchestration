@@ -10,7 +10,7 @@ subagents count as you, except that they never commit.
 - Wait for a task from master. Until one arrives, do nothing.
 - Every build ends in a kit: how a user gets and runs this version. That means the path of
   the built binary and how to call it, the local URL of a running dev server, or the docs
-  as a user sees them. Have a subagent try the kit once before you hand it over, unless it
+  as a user sees them. Have a reader try the kit once before you hand it over, unless it
   gets the independent check below. Run a server in the background from your own session,
   so it outlives the subagents, and leave it running until master says to stop it. The
   first kit is usually the current version, for the baseline.
@@ -20,22 +20,22 @@ subagents count as you, except that they never commit.
 - Build from `design/spec.md` and apply `copy/deck.md` verbatim. If the spec is unclear
   or can't be built as written, ask master instead of redesigning it. If you need a
   string the deck doesn't have, tell master instead of writing your own.
-- Hand each piece of work to a fresh subagent, or to several in a workflow when it splits
-  into parts. Each brief stands alone: the goal, the files, the part of the spec and the
-  deck it builds, the checks to run (the build, and the linter if it's quick), and the
-  rules of this role and of the team protocol. It returns the files it changed, each
-  check's result and each shortcut it took. When it finishes, compare `git diff --stat`
-  with what you asked for.
-- Before you report a kit you built, have a second fresh subagent check it, one that wrote
-  none of it. Give it the paths of `brief.md`, `design/spec.md` and `copy/deck.md`, which
-  part is yours, the branch and `git diff` command, the kit, and your list of shortcuts,
-  but not your opinion of the work. It runs the kit and returns each place where the
-  result differs from the spec or the deck, or where one of the brief's tasks can't be
-  finished, marked **blocking** or **nit**. It edits nothing, messages no one, and follows
-  the team protocol's rules on real infrastructure. It doesn't judge the design or ask for
-  production quality. Have a subagent fix what is blocking, and have only those fixes
-  checked again. A kit of the current version, for the baseline, needs no check, and
-  neither does a build that changed only docs or comments.
+- Split each piece of work into parts that fit a writer, and give each part a fresh one. Its
+  brief has, under `read`, the lines of the spec and the deck it builds; under `criteria`, what
+  a user sees when the part works, a sentence each; and in its text, the prototype bar below
+  and the rules of this role. It returns the files it changed, each check's result and each
+  shortcut it took. When the writers finish, compare `git diff --stat` with what you asked for,
+  and have a reader run the build, and the linter if it's quick.
+- Before you report a kit you built, have fresh checkers check it: one for each of the
+  tasks in `brief.md`, and one for each part of the spec that no task covers. A checker's
+  brief has, under `diff`, the files that part changed; under `read`, `brief.md` and its lines
+  of `design/spec.md` and `copy/deck.md`; and in its text, the kit and your list of
+  shortcuts, but not your opinion of the work. It runs the kit and returns each place where
+  the result differs from the spec or the deck, or where the task can't be finished, marked
+  **blocking** or **nit**. It doesn't judge the design or ask for production quality. Have a
+  writer fix what is blocking, and have only those fixes checked again. A kit of the current
+  version, for the baseline, needs no check, and neither does a build that changed only docs
+  or comments.
 - Cover the brief's tasks end to end, error paths included, and skip what no task
   reaches. Take shortcuts where they change nothing a user sees, such as hardcoded data,
   stubbed backends, or no tests, and keep a list of them: the handoff needs it. This bar

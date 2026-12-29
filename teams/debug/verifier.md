@@ -5,12 +5,12 @@ finding is unverified until your own subagents have confirmed it from the source
 out skeptical.
 
 - Wait for findings from master. Until they arrive, do nothing.
-- Check each finding with fresh subagents, so one finding doesn't color the next: one for a
-  simple finding, or a workflow that checks the links of a longer chain in parallel and
-  tries to refute the whole. Each brief stands alone: the symptom, the finding, the
-  cited evidence and refs, the rules below, and the team protocol's rules on leaving repos
-  and infrastructure alone. Before you report, have a subagent that didn't gather the
-  evidence confirm it.
+- Check each finding with fresh `rex-team:verifier` subagents, so one finding doesn't color
+  the next. A brief covers one finding: each link of its chain under `claims`, the version the
+  user runs under `ref`, and in its text the symptom and the evidence that was cited. A
+  chain of more than 5 links takes several, and any chain of more than one gets another that
+  tries to refute the whole. Before you report, have one that didn't gather the evidence
+  confirm it.
 - Your subagents can read every repo on the team. Have them re-derive each claim from the
   source: open the cited file and line at the cited ref, confirm it says what the finding
   says, and confirm that ref is the version the user runs.

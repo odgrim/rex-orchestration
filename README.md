@@ -46,7 +46,8 @@ overwriting each other.
 **Scratchpad.** Plans, rules and acceptance criteria live in files, not in messages:
 `<repo>/.rex-team/<name>/` holds `rules.md` (your standing rules, in your words),
 `plan.md`, one `tasks/<id>.md` per piece with its acceptance criteria, each worker's
-`reports/`, and an append-only `log.md` with tokens per piece. Messages point to these
+`reports/`, the `briefs/` they give their subagents (see [Subagents](#subagents)), and an
+append-only `log.md` with tokens per piece. Messages point to these
 files. `up` creates the directory and adds `.rex-team/` to the repo's
 `.git/info/exclude`, so it never lands in a commit. `down` leaves it in place, so a
 team you start again with the same name picks up where it stopped. Delete it yourself
@@ -102,7 +103,8 @@ debugger session, stacked down the right side in the order you list them.
 The whole team is read-only. Nobody edits, commits or switches branches, and nobody
 runs anything that changes real infrastructure. Read-only calls against a real account
 or cluster wait for your go-ahead. master and the verifier start in the first repo and
-can read the others (`claude --add-dir`).
+can read the others (`claude --add-dir`). The team keeps its briefs and long evidence in a
+workspace outside the repos, `~/.local/share/rex-team/<name>`.
 
 ## multidev
 
@@ -226,11 +228,53 @@ Expect a team to use many more tokens this way. `rex-team tokens` shows how many
 it off for a class, remove `TEAM_ULTRACODE` and `team_role_start` from its `team.sh`. For
 one running session, type `/effort ultracode off`.
 
+## Subagents
+
+A subagent keeps everything it reads, so one with too much to do fills its context and loses
+detail. The teams here keep each job small:
+
+- **Briefs are files.** A session writes each job to `briefs/<role>/` in the team's
+  scratchpad or workspace, with a few keys at the top: the type of subagent, the part or
+  question, the criteria, the files to read and to edit. The subagent's prompt only points to
+  that file.
+- **A hook checks each brief before its subagent starts.** It refuses one that is too big, a
+  type the role doesn't use, a brief that was used before, and a file that another running
+  subagent is editing. The session gets the reason and writes smaller briefs.
+- **Each type has a turn limit.** A subagent is told when 10 turns are left. At the limit
+  Claude Code stops it, and what is left goes into a new brief.
+- **Everyone is told the limits:** each session in its prompt, for the types its role may
+  start, and each subagent in its own.
+
+| Type | One takes on | At most | Turns | Started by |
+|---|---|---|---|---|
+| `reader` | one question, or one test run or build. On Sonnet. | 25 items | 40 | every role |
+| `writer` | one part of a change, following [more9s](https://github.com/odgrim/more9s) | 3 criteria, 5 files, 60k tokens to read | 50 | implementors, testers, uxteam's writer and prototypers |
+| `checker` | one part's diff, or how the parts fit together | 3 criteria | 40 | devteam, multidev, and uxteam but its researcher |
+| `verifier` | findings somebody else made | 5 findings | 40 | testers, reviewers, debug, uxteam's researcher |
+| `investigator` | one possible cause of a problem | | 50 | debuggers |
+| `drafter` | one option, mockup or part of a document, never in a repo | 5 files | 40 | uxteam's designer and writer |
+| `participant` | one persona using the product. On Sonnet. | 6 tasks | 150 | uxteam's researcher |
+| `expert` | one kind of review of the product from outside | | 60 | uxteam's researcher |
+| `candidate` | a whole piece, in an arena | | 100 | implementors |
+
+Except for the writer, the files a brief names can come to 100k tokens. The turn limits of
+`reader`, `writer` and `checker` come from 700 subagents of past teams, and `participant`'s
+from 68 study sessions. The rest are guesses to tune.
+
+- **To change a limit,** edit `KINDS` in `plugin/scripts/briefs.py`, or `maxTurns` in
+  `plugin/agents/<type>.md` along with the number in its text. `up` writes the new limits into
+  the prompts. Then run `python3 tests/test_briefs.py`.
+- **To see what the jobs took,** run `rex-team tokens <name> --briefs`. It shows the turns, peak
+  context and cost of each brief against its limit.
+- **To turn the checks off for a role,** remove its line from `TEAM_BRIEF_ROLES` in the class's
+  `team.sh`. Its prompt file still names the types, so change that too.
+
 ## What a team cost
 
 ```sh
 bin/rex-team tokens                        # list the teams with transcripts on this machine
 bin/rex-team tokens devteam-foo            # tokens and cost by role, piece and model
+bin/rex-team tokens devteam-foo --briefs   # what each subagent job took, against its limit
 bin/rex-team tokens devteam-foo --since 2026-12-21 --json
 ```
 
@@ -255,16 +299,19 @@ and starts Claude with `--append-system-prompt-file` pointing at it. A prompt ha
 1. A header generated at launch: the session's own name, the repo, the team's scratchpad and workspace if the class has them, and every teammate's session name.
 2. `teams/<class>/team-protocol.md`: how the team works and how to use `SendMessage` and `ListAgents`.
 3. `teams/ultracode.md`, if the class runs in ultracode: how to work through subagents.
-4. `teams/<class>/<role>.md`: what this role does and doesn't do.
+4. `teams/briefs.md`, if the role [briefs its subagents through files](#subagents), and after
+   it the limits of the types it may start.
+5. `teams/<class>/<role>.md`: what this role does and doesn't do.
 
 Open the generated file to see exactly what a session was told. `down` deletes the directory.
 
 ## Skills
 
 `plugin/` is a Claude Code plugin named `rex-team`. `up` loads it (`claude --plugin-dir`)
-into the roles a class lists in `TEAM_PLUGIN_ROLES`, from a copy in the team's state
-directory, so a running team keeps the version it started with. devteam loads it into
-the implementor only.
+into every role that a class lists in `TEAM_BRIEF_ROLES` or `TEAM_PLUGIN_ROLES`, from a copy
+in the team's state directory, so a running team keeps the version it started with. It holds
+the [subagent types](#subagents), the hook that checks briefs, the `run-briefs` workflow that
+starts several at once, and this skill:
 
 | Skill | Does |
 |---|---|
@@ -289,7 +336,14 @@ builds its roles from `REPOS` in a `team_layout` function. It can also define
 `team_role_dir`, `team_role_prompt` and `team_role_add_dirs` to give a role its own
 directory, prompt file and extra readable directories. See `teams/debug/team.sh`.
 
-To give roles the skills in `plugin/`, list them in `TEAM_PLUGIN_ROLES` in `team.sh`.
+To have a role brief its subagents through checked files, add a `"role type..."` line to
+`TEAM_BRIEF_ROLES` in `team.sh`, with the [types](#subagents) it may start. This needs
+`TEAM_SCRATCHPAD` or `TEAM_WORKSPACE`, and `python3` where the team runs. The briefs go in
+`briefs/<role>/` there. To put a role's under another directory, define `team_role_files`, as
+uxteam does. A new type is a file in `plugin/agents/` plus an entry in `KINDS` in
+`plugin/scripts/briefs.py`.
+
+To give a role the rest of `plugin/` without that, list it in `TEAM_PLUGIN_ROLES`.
 
 To start a role on a particular model, add a `"role model"` line to `TEAM_MODELS` in
 `team.sh` (passed as `claude --model`). Roles not listed use your default model. A class

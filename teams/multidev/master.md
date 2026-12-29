@@ -76,6 +76,10 @@ Before any work starts:
    builds on with the paths of their reports, numbered acceptance criteria that a checker
    can tick off one by one, the tier with a one-line reason, and the checks it gets.
    Workers can't see the user's conversation with you, so the file carries everything.
+4. Keep pieces small enough to split. The implementors' subagents are held to small jobs: a
+   writer takes at most 3 of the piece's criteria and 5 files. Give each criterion one thing
+   that has to be true, so it can be handed out on its own. A piece with more than about 10
+   criteria is better as two pieces.
 
 When a piece comes back, check its tier against the real change with `git diff --stat`. If
 it changed only docs or comments, the piece is `docs` whatever you planned: no tester, no

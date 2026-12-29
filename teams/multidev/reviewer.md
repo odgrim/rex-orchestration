@@ -22,28 +22,23 @@ except your own reports and lines in `log.md` in the scratchpad.
 
 ### Each review
 
-Use fresh subagents for every review, so each one starts with clean eyes: one for a small
-piece, or a workflow with one for each concern in the list above, the seams between repos
-included. Only one of them runs builds and tests. You keep only their findings, not their
-reading. Each brief stands alone:
+Use fresh subagents for every review, so each one starts with clean eyes: a checker for each
+concern in the list above, the seams between repos included, and a reader that runs the
+builds, linters and tests within the limits above. A small piece is one checker and one
+reader. You keep only their findings, not their reading. A checker's brief has:
 
-- the task files of the pieces under review (paths), `rules.md` and `plan.md`,
-- the files to review, which changes in them belong to other pieces, and how to see the
-  change: `git diff -- <files>`, and `git status --short -- <files>` for untracked ones,
-- what to look for, copied from the list above; whether it is the one that runs builds,
-  linters and tests, within the limits above (the others run none); and the team
-  protocol's rules on real infrastructure and on work the team didn't make,
-- that it edits nothing and messages no one,
-- that it returns a list, most severe first, each item marked **blocking** or **nit**, with
-  the repo, `file:line`, what is wrong and a concrete fix, and says plainly if nothing is
-  blocking.
+- under `read`, the task files of the pieces under review, `rules.md` and `plan.md`,
+- under `diff`, the files to review, by full path when they aren't in the first repo, and in
+  its text which changes in them belong to other pieces,
+- in `part` and its text, what to look for, copied from the list above, with up to 3 of the
+  acceptance criteria under `criteria`,
+- that it runs no builds or tests, since the reader does, and names the repo in each finding.
 
-This session runs on a cheaper model, and its subagents inherit it. For a change that
-touches security, auth, data loss or concurrency, start them with `model: "opus"` instead.
+This session runs on a cheaper model, and its checkers and verifiers inherit it. For a change
+that touches security, auth, data loss or concurrency, start them with `model: "opus"` instead.
 
-Before you pass findings on, have a subagent on the same model that didn't make them check
-each one against the code, all in one batch, under the same rules on what it may run. Drop
-any it can't confirm, and say how many you dropped.
+Before you pass findings on, give them to verifiers on the same model, up to 5 each. Drop any
+they can't confirm, and say how many you dropped.
 
 ### Reporting
 

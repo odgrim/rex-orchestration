@@ -16,11 +16,11 @@
 #   +-----------------+-----------------+
 #
 # An implementor's role name is its repo's directory name. Every implementor reads
-# implementor.md and loads this repo's plugin (the rex-team:arena skill).
+# implementor.md.
 
 TEAM_REPOS=many
 
-# A shared scratchpad for plans, rules, task files, reports and the progress log, at
+# A shared scratchpad for plans, rules, task files, reports, briefs and the progress log, at
 # <first repo>/.rex-team/<team name>/ and ignored by git. See team-protocol.md.
 TEAM_SCRATCHPAD=yes
 
@@ -41,11 +41,17 @@ team_layout() {
   local n=${#REPOS[@]} i left role prev=""
   TEAM_ROLES=(master tester reviewer)
   TEAM_PLACE=()
-  TEAM_PLUGIN_ROLES=()
+  # The types of subagent each role may start ("role type..." lines), from brief files that a
+  # hook in plugin/ checks. See teams/devteam/team.sh.
+  TEAM_BRIEF_ROLES=(
+    "master reader checker"
+    "tester reader checker writer verifier"
+    "reviewer reader checker verifier"
+  )
   for i in "${!REPOS[@]}"; do
     role="$(repo_role "${REPOS[$i]}")"
     TEAM_ROLES+=("$role")
-    TEAM_PLUGIN_ROLES+=("$role")
+    TEAM_BRIEF_ROLES+=("$role reader writer checker candidate")
     if [ "$i" -eq 0 ]; then
       # The first repo takes the whole right column; then the left column splits in three.
       TEAM_PLACE+=("$role master right 50")

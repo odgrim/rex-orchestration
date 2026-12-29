@@ -37,6 +37,10 @@ ask which of the old rules still hold.
    the tier with a one-line reason, and the checks it gets. Criteria say what has to be
    true, not "works correctly". Workers can't see the user's conversation with you, so the
    task file carries everything they need.
+4. Keep pieces small enough to split. The implementor's subagents are held to small jobs: a
+   writer takes at most 3 of the piece's criteria and 5 files. Give each criterion one thing
+   that has to be true, so it can be handed out on its own. A piece with more than about 10
+   criteria is better as two pieces.
 
 ### Choosing a tier
 

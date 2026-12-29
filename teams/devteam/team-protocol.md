@@ -26,6 +26,7 @@ truth. Summaries and compaction drop rules, and files don't.
 | `plan.md` | master | The goal, whether this is a migration, and one line per piece: id, title, tier, status, milestone. |
 | `tasks/<id>.md` | master | One piece: goal, files, the shape of the change, numbered acceptance criteria, the pieces it builds on with their report paths, tier, and the checks it gets. |
 | `reports/<id>-<role>.md` | each worker | Your full report on that piece. A retry or second check appends a dated section. |
+| `briefs/<role>/` | each session | The jobs it gives its own subagents. Nobody else needs to read these. |
 | `log.md` | everyone | Append-only, one line per event: UTC time, piece, role, what happened, result, tokens. |
 
 - `rules.md` is loaded into your session when it starts and after a compaction, and so is

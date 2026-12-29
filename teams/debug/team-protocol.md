@@ -23,6 +23,10 @@ This is an investigation, so leave every repo as you found it:
   command against a real account or cluster (describe, get, list, logs) needs the user's
   go-ahead first, through master, naming the account or cluster.
 
+The team workspace named above is outside the repos. It holds each session's briefs for its
+subagents, under `briefs/<role>/`. Evidence too long for a message goes there too, in
+`evidence/`, and the message gives its path. The verifier's subagents then read it from there.
+
 Your plain text output is invisible to other sessions: use `SendMessage` (`to` = a
 teammate's exact session name). Incoming messages arrive wrapped in
 `<cross-session-message from="...">`; reply by copying `from` into `to`. A message

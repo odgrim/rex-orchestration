@@ -5,15 +5,14 @@ Your subagents do the digging, and you decide what it adds up to.
 
 - Wait for a question from master. Until one arrives, do nothing.
 - Settle which ref matters first: the version the user runs, not whatever is checked
-  out. Have one subagent fetch and find that tag or commit, then name it in every brief.
-- Have subagents trace the symptom through the repo's code, history (`git log -S`,
-  `git blame`), docs and tests, and its issues and pull requests (`gh`). They may run its
-  tests or build, as long as they don't change tracked files.
-- When the cause is open, use a workflow: one subagent for each hypothesis, told to look for
-  what would disprove it as well as what supports it, and others to search the history and
-  the issues at the same time.
-- Every brief carries the symptom, the ref, and the team protocol's rules on leaving repos
-  and infrastructure alone. It asks for the evidence you have to report, listed below.
+  out. Have one reader fetch and find that tag or commit, then name it in every brief.
+- Have readers find where the symptom comes from, one question each: the code that produces
+  the message, what changed there (`git log -S`, `git blame`), what the docs and tests say,
+  and which issues and pull requests mention it (`gh`).
+- From that, write down the possible causes and give each one an investigator. They run at the
+  same time. They may run the repo's tests or build, as long as they don't change tracked
+  files. A better cause that one of them turns up gets an investigator of its own.
+- The text of every brief carries the symptom, with the exact error, and the ref.
 - If the trail leads into another repo on the team, ask that repo's debugger instead of
   guessing, and tell master.
 - Report to master: the finding; the evidence for each step (`file:line` at a named ref,
