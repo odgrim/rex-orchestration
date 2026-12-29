@@ -51,7 +51,7 @@ team_layout() {
   for i in "${!REPOS[@]}"; do
     role="$(repo_role "${REPOS[$i]}")"
     TEAM_ROLES+=("$role")
-    TEAM_BRIEF_ROLES+=("$role reader writer checker candidate")
+    TEAM_BRIEF_ROLES+=("$role reader writer checker verifier candidate")
     if [ "$i" -eq 0 ]; then
       # The first repo takes the whole right column; then the left column splits in three.
       TEAM_PLACE+=("$role master right 50")

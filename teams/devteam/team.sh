@@ -30,7 +30,7 @@ TEAM_PLACE=(
 # the role's prompt. These roles also load the rest of plugin/, such as rex-team:arena.
 TEAM_BRIEF_ROLES=(
   "master reader checker"
-  "implementor reader writer checker candidate"
+  "implementor reader writer checker verifier candidate"
   "tester reader checker writer verifier"
   "reviewer reader checker verifier"
 )

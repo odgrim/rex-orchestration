@@ -170,12 +170,12 @@ devteam or multidev to turn into production code.
 |---|---|---|
 | master | Opus | Design lead. Writes the brief (users, tasks, measures, compatibility constraints), chooses among the designs, takes product decisions to you, writes the handoff. Doesn't edit the repos. |
 | designer | Fable | Brings 2 or 3 options with their tradeoffs, shown as CLI transcripts, before-and-after config or API calls, or HTML mockups. Then writes the spec. Doesn't edit the repos. |
-| writer | Opus | Names, help text, error messages and docs: a terminology list and a copy deck the prototypers apply verbatim. In the repos it edits documentation only. |
+| writer | Sonnet | Names, help text, error messages and docs: a terminology list and a copy deck the prototypers apply verbatim. In the repos it edits documentation only. |
 | researcher | Opus | Tests the product from the outside. It never reads the source, the design or the copy. It sends tasks to participants (fresh Sonnet subagents that have never seen the product), has other fresh subagents review usability and accessibility, and reports findings by severity. |
 | one prototyper per repo | Sonnet | Builds the chosen design on the prototype branch through subagents, takes shortcuts where users won't see them and lists each one, has a fresh subagent check the build against the spec and copy, and commits when master says. The role is named after the repo's directory. |
 
-The models follow what leaves the team as is. The design, the copy and the findings
-that drive the decisions get the stronger models. The prototypes, which the dev team
+The design and the findings that drive the decisions get the stronger models. The copy,
+which new participants try out in the prototype, and the prototypes, which the dev team
 rebuilds, get Sonnet. The designer gets Fable because its options decide the result more
 than any other role's work. The participants run on Sonnet because a capable user stands
 in for real users better than the strongest model, which works its way past friction a
@@ -250,7 +250,7 @@ detail. The teams here keep each job small:
 | `reader` | one question, or one test run or build. On Sonnet. | 25 items | 40 | every role |
 | `writer` | one part of a change, following [more9s](https://github.com/odgrim/more9s) | 3 criteria, 5 files, 60k tokens to read | 50 | implementors, testers, uxteam's writer and prototypers |
 | `checker` | one part's diff, or how the parts fit together | 3 criteria | 40 | devteam, multidev, and uxteam but its researcher |
-| `verifier` | findings somebody else made | 5 findings | 40 | testers, reviewers, debug, uxteam's researcher |
+| `verifier` | findings somebody else made | 5 findings | 40 | implementors, testers, reviewers, debug, uxteam's researcher |
 | `investigator` | one possible cause of a problem | | 50 | debuggers |
 | `drafter` | one option, mockup or part of a document, never in a repo | 5 files | 40 | uxteam's designer and writer |
 | `participant` | one persona using the product. On Sonnet. | 6 tasks | 150 | uxteam's researcher |

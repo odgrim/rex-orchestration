@@ -67,10 +67,11 @@ team_layout() {
     prev=$role
   done
 
-  # Each role's model ("role model" lines). What leaves this team as is (the design, the
-  # copy, the findings the decisions rest on) gets a stronger model. The prototypes, which
-  # the dev team rebuilds, get a cheaper one, and so do their subagents, which inherit it.
-  TEAM_MODELS=("master opus" "designer fable" "writer opus" "researcher opus")
+  # Each role's model ("role model" lines). The design and the findings the decisions rest
+  # on get a stronger model. The copy, which new participants try out in the prototype, and
+  # the prototypes, which the dev team rebuilds, get a cheaper one, and so do the subagents
+  # of those roles, which inherit it.
+  TEAM_MODELS=("master opus" "designer fable" "writer sonnet" "researcher opus")
   for i in "${!REPOS[@]}"; do TEAM_MODELS+=("$(repo_role "${REPOS[$i]}") sonnet"); done
 
   # The brief is loaded into these sessions when they start and after a compaction. The

@@ -38,6 +38,8 @@ subagents count as you. They follow this role's rules. You alone talk to master.
    they fit together and what is missing between them. What they find goes to a new writer,
    in a brief that holds only that. This check is part of building and doesn't replace the
    tester's.
+   A judgement that isn't about a diff, such as whether a reported gap is real, goes to a
+   verifier, as up to 5 claims.
 
 A small change is one reader, one writer, one run and one checker. Don't split what already
 fits.
